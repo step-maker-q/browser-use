@@ -85,3 +85,16 @@ product_extraction.py
 plot.py
 
 .claude/
+
+# Bundled skills, agents, and vendored repositories
+!skills/**/*.txt
+!skills/**/*.json
+!skills/**/*.csv
+!skills/**/*.pdf
+!agents/**
+!vendor/**/*.txt
+!vendor/**/*.json
+!vendor/**/*.jsonl
+!vendor/**/*.csv
+!vendor/**/*.pdf
+!vendor/**/uv.lock

@@ -1,0 +1,82 @@
+{
+  "repositories": [
+    {
+      "name": "ResearchClaudeCodeSkills",
+      "upstream_url": "https://github.com/thurlow-research/ResearchClaudeCodeSkills",
+      "commit": "1e69993bca3701956b29d45324bbbe2accc462d4",
+      "license": "MIT",
+      "vendor_path": "vendor/ResearchClaudeCodeSkills",
+      "installed_skills": [
+        "skills/arxiv",
+        "skills/openalex",
+        "skills/semantic-scholar",
+        "skills/zotero",
+        "skills/zotero-merge-prep",
+        "skills/zotero-pdf-to-text",
+        "skills/zotero-version-upgrade"
+      ],
+      "mcp_server": "vendor/ResearchClaudeCodeSkills/mcp/research_mcp.py"
+    },
+    {
+      "name": "literature-review-skill",
+      "upstream_url": "https://github.com/pinshuai/literature-review-skill",
+      "commit": "ed62a2899202707b58e87e4cd6ae45792772fe58",
+      "license": "MIT",
+      "vendor_path": "vendor/literature-review-skill",
+      "installed_skills": [
+        "skills/literature-review"
+      ]
+    },
+    {
+      "name": "awesome-academic-skills",
+      "upstream_url": "https://github.com/O0000-code/awesome-academic-skills",
+      "commit": "5975c4ee37f01a8e20362d83a2ab3e92198c59ab",
+      "license": "CC0-1.0",
+      "vendor_path": "vendor/awesome-academic-skills",
+      "installed_skills": []
+    },
+    {
+      "name": "paperseek",
+      "upstream_url": "https://github.com/paperseek/paperseek",
+      "commit": "de11b26a0897d24837a0d75b5f309284f3c2f226",
+      "license": "Apache-2.0",
+      "vendor_path": "vendor/paperseek",
+      "installed_skills": [
+        "skills/paperseek"
+      ],
+      "backend_package": "vendor/paperseek/backend",
+      "mcp_package": "vendor/paperseek/integrations/mcp",
+      "omitted_large_assets": [
+        "docs/public/videos/paperseek-promo.mp4"
+      ]
+    },
+    {
+      "name": "awesome-academic-research",
+      "upstream_url": "https://github.com/5ak3t/awesome-academic-research",
+      "commit": "a7921042f55f14c497a862da534e85fac6a7e7ac",
+      "license": "CC0-1.0",
+      "vendor_path": "vendor/awesome-academic-research",
+      "installed_skills": []
+    },
+    {
+      "name": "sd-skills",
+      "upstream_url": "https://github.com/cookjohn/sd-skills",
+      "commit": "764720b6a3dd8b8c9bd8f2234e14fc4a091aa7b6",
+      "license": "Unspecified",
+      "vendor_path": "vendor/sd-skills",
+      "installed_skills": [
+        "skills/sd-advanced-search",
+        "skills/sd-download",
+        "skills/sd-export",
+        "skills/sd-journal-browse",
+        "skills/sd-navigate-pages",
+        "skills/sd-paper-detail",
+        "skills/sd-parse-results",
+        "skills/sd-search"
+      ],
+      "installed_agents": [
+        "agents/sd-researcher.md"
+      ]
+    }
+  ]
+}

@@ -115,11 +115,24 @@ build-backend = "hatchling.build"
 
 [tool.codespell]
 ignore-words-list = "bu,wit,dont,cant,wont,re-use,re-used,re-using,re-usable,thats,doesnt,doubleclick,finaly,finalY,iterm"
-skip = "*.json"
+skip = "*.json,./vendor/*,./skills/arxiv/*,./skills/openalex/*,./skills/semantic-scholar/*,./skills/zotero/*,./skills/zotero-merge-prep/*,./skills/zotero-pdf-to-text/*,./skills/zotero-version-upgrade/*,./skills/literature-review/*,./skills/paperseek/*,./skills/sd-*/*"
 
 [tool.ruff]
 line-length = 130
 fix = true
+extend-exclude = [
+    "vendor",
+    "skills/arxiv",
+    "skills/openalex",
+    "skills/semantic-scholar",
+    "skills/zotero",
+    "skills/zotero-merge-prep",
+    "skills/zotero-pdf-to-text",
+    "skills/zotero-version-upgrade",
+    "skills/literature-review",
+    "skills/paperseek",
+    "skills/sd-*",
+]
 
 [tool.ruff.lint]
 select = ["ASYNC", "E", "F", "FAST", "I", "PLE"]

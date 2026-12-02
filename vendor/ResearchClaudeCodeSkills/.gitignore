@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+# OS
+.DS_Store
+# secrets / local env (never commit keys)
+.envrc
+.env
+*.local
+# caches created at runtime
+.cache/
+
+# build artifacts — published via GitHub Releases, not committed
+releases/*.zip
+releases/*.mcpb
+
+# editor/tool debris
+*.bak-*
+
+# paper full texts must never land in a public repo
+skills/**/*.txt
+!skills/**/references/*.txt
+
+# dev tooling
+.venv/
+mutants/
+.coverage
+coverage.xml
+.pytest_cache/
+.ruff_cache/

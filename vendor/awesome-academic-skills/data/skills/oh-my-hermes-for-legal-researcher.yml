@@ -1,0 +1,35 @@
+name: oh-my-hermes-for-legal-researcher
+slug: oh-my-hermes-for-legal-researcher
+source_url: https://github.com/charliehotel/oh-my-hermes-for-legal-researcher
+author: charliehotel
+author_url: https://github.com/charliehotel
+license: Apache-2.0
+category: Discipline-Specific Packs
+lifecycle_stage: discipline
+type: skill
+description: 'US legal-research methods ported from Anthropic''s claude-for-legal:
+  Federal Register digests, web-searched opinions tagged (verify), optional free CourtListener
+  citation checks. No paid databases; US-only, candid on limits; now archived upstream.'
+description_zh: 从 Anthropic 的 claude-for-legal 移植而来的美国法律研究方法论：结构化的《联邦公报》摘要、带（verify）标记的网络检索判例，以及可选的免费
+  CourtListener API 用于核验引用。不依赖付费数据库；仅限美国，并坦诚自身局限；上游已归档。
+security:
+  makes_network_calls: true
+  network_endpoints:
+  - r.jina.ai
+  - www.courtlistener.com
+  - www.federalregister.gov
+  has_hooks: false
+  requires_bypass_permissions: false
+  telemetry: false
+  auto_update: false
+  depends_3rdparty: false
+  allowed_tools_scoped: true
+validate_claim: Ask Claude to use a skill in this pack on a task from its field, then
+  verify the output meets that discipline's conventions.
+subcategory: Humanities, law & qualitative-research disciplines
+stargazers_count: 8
+updated_at: '2026-05-16'
+archived: true
+current_release:
+  tag: null
+  published_at: null

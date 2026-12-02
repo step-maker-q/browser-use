@@ -1,0 +1,169 @@
+# PR-time validation gate (RF §4). Runs the SAME `make` targets contributors run
+# locally. Every third-party action is pinned to a full commit SHA (RF §4: a
+# compromised floating tag re-points; selfhosted pins, ACC does not — we copy the
+# safer one). Update SHAs deliberately via Dependabot/manual review.
+name: validate
+
+on:
+  # No path filter on pull_request, deliberately. `validate` is a REQUIRED status
+  # check on main, and a required check that never runs leaves the PR stuck forever
+  # on "Expected — waiting for status to be reported". A docs-only PR would deadlock.
+  # The job is ~2 minutes, so running it on every PR is cheaper than the footgun.
+  pull_request:
+  # Also validate direct pushes to main (this repo is maintainer-pushed, not only
+  # PR-merged). Bot commits use GITHUB_TOKEN, which does NOT re-trigger workflows,
+  # so the daily metadata refresh won't spam this — only human pushes run it.
+  push:
+    branches: [main]
+    paths:
+      - "data/**"
+      - "schema/**"
+      - "templates/**"
+      - "config.yaml"
+      - "scripts/**"
+      - "README.md"
+      - "README.zh-CN.md"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write        # the security pre-scan posts its report as an issue comment;
+                       # without this the step 403s ("Resource not accessible by integration")
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0   # full history so awesome-lint's git-repo-age can read it
+
+      # actions/setup-python v5.3.0
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b
+        with:
+          python-version: "3.11"
+
+      # actions/setup-node v4.4.0 (for awesome-lint via npx)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Install Python deps
+        run: make install
+
+      # Check #2 — JSON-Schema validation + cross-field rules (slug, recusal, validate_claim)
+      - name: Schema check
+        run: make schema_check
+
+      # Check #2b — public-visibility hard gate. Fetches every repo UNAUTHENTICATED
+      # (what an anonymous visitor sees) so a private repo that slipped in via an
+      # authenticated discovery token is caught and blocks the PR. A public index must
+      # contain only public repos.
+      - name: Public-visibility check
+        run: make check_public
+
+      # Check #1 — awesome-lint Gate-A conformance (badge, TOC, list-item, no License heading, …)
+      - name: awesome-lint
+        run: make awesome_lint
+
+      # Check #4 — README regeneration + drift gate. data/ is the single source of
+      # truth; the committed READMEs must match a fresh generate (no hand-edits).
+      - name: Generate READMEs
+        run: make generate
+
+      # Drift gate. On `push` to main the committed READMEs must match the generator.
+      # On a PR they legitimately may NOT: CONTRIBUTING tells contributors "you never
+      # edit the README directly", so any PR that adds or edits an entry leaves the
+      # committed README stale by design, and the maintainer regenerates at merge.
+      # Failing those PRs made every entry submission red through no fault of the
+      # contributor. What this gate is actually for is catching a HAND-EDIT to a
+      # generated file — so on a PR we enforce it only when the PR touched a README.
+      - name: Drift gate
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "push" ]; then
+            git diff --exit-code README.md README.zh-CN.md
+            echo ">> main: committed READMEs match the generator."
+            exit 0
+          fi
+          if git diff --name-only "$BASE" "$HEAD" | grep -qE '^README(\.zh-CN)?\.md$'; then
+            echo ">> This PR modifies a generated README, so it must match the generator."
+            git diff --exit-code README.md README.zh-CN.md
+          else
+            echo ">> PR leaves the generated READMEs untouched, as CONTRIBUTING instructs."
+            echo ">> Data renders cleanly (the Generate step above passed); the maintainer"
+            echo ">> regenerates at merge time."
+          fi
+
+      # Check #3 — link health (lychee, pinned action, with allowlist). Blocks on PR.
+      # lycheeverse/lychee-action v2.7.0
+      - name: Link check
+        uses: lycheeverse/lychee-action@a8c4c7cb88f0c7386610c35eb25108e448569cb0
+        with:
+          args: "--config lychee.toml README.md README.zh-CN.md"
+          fail: true
+
+      # Check #5 — Tier-1 security pre-scan of the submitted repo. COMMENT-ONLY:
+      # it must never block, and `continue-on-error` is what actually guarantees that
+      # (the step previously failed the whole job whenever the comment POST failed).
+      #
+      # Only entries that are NEW or whose `source_url` changed are scanned. A metadata
+      # refresh touches every entry but introduces no new code to look at, so scanning
+      # all of them wastes several minutes and produced a comment body past GitHub's
+      # 65536-character limit, which is how this step started failing.
+      - name: Security pre-scan (comment-only)
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          PY=.venv/bin/python
+          url_of () { git show "$1:$2" 2>/dev/null | "$PY" -c "import sys,yaml; print((yaml.safe_load(sys.stdin) or {}).get('source_url',''))" 2>/dev/null || true; }
+
+          TARGETS=""
+          for f in $(git diff --name-only "$BASE" "$HEAD" -- 'data/skills/*.yml' || true); do
+            [ -f "$f" ] || continue
+            NEW_URL=$(url_of "$HEAD" "$f"); OLD_URL=$(url_of "$BASE" "$f")
+            if [ -n "$NEW_URL" ] && [ "$NEW_URL" != "$OLD_URL" ]; then
+              TARGETS="$TARGETS $f"
+            fi
+          done
+
+          REPORT=$(mktemp)
+          if [ -z "${TARGETS// /}" ]; then
+            echo "No new or re-pointed entries in this PR — nothing to scan." | tee "$REPORT"
+          else
+            for f in $TARGETS; do
+              URL=$(url_of "$HEAD" "$f")
+              echo "### Scan: $f ($URL)" | tee -a "$REPORT"
+              "$PY" framework/scanner/security_scan.py --repo "$URL" | tee -a "$REPORT" || true
+            done
+          fi
+          # Stay under GitHub's 65536-char comment limit.
+          head -c 60000 "$REPORT" > "$REPORT.cut" && mv "$REPORT.cut" "$REPORT"
+          echo "SECURITY_REPORT_PATH=$REPORT" >> "$GITHUB_ENV"
+
+      # actions/github-script v7.0.1 — post the scan as a PR comment (best-effort).
+      - name: Post security scan comment
+        if: always() && github.event.pull_request.number != ''
+        continue-on-error: true
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        with:
+          script: |
+            const fs = require('fs');
+            const path = process.env.SECURITY_REPORT_PATH;
+            if (!path || !fs.existsSync(path)) { core.info('No scan report to post.'); return; }
+            const body = "<!-- security-scan -->\n" + fs.readFileSync(path, 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+              body,
+            });
