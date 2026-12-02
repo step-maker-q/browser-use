@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+LOCAL_VALE="$HOME/.local/bin/vale"
+
+if [ -x "$LOCAL_VALE" ]; then
+	exec "$LOCAL_VALE" "$@"
+fi
+
+if [ -x "/usr/local/bin/vale" ] && [ "$(realpath /usr/local/bin/vale)" != "$(realpath "${BASH_SOURCE[0]}")" ]; then
+	exec "/usr/local/bin/vale" "$@"
+fi
+
+python3 "$REPO_ROOT/scripts/install_academic_skills.py" --install-vale --vale-only >&2
+exec "$LOCAL_VALE" "$@"

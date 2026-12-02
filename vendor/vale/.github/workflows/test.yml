@@ -1,0 +1,196 @@
+name: Test
+
+# Replaces the former AppVeyor (Windows) and GitLab CI (Linux) pipelines:
+# build + run the test suite on every platform Vale ships for.
+
+on:
+  push:
+    branches: [v3]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Linux and macOS differ only in where xsltproc comes from, so they share a
+  # job. Windows is separate: its runner image has no `make`.
+  unix:
+    name: Test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false # a failure on one platform shouldn't hide the other
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, goos: linux }
+          - { name: macOS, os: macos-latest, goos: darwin }
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tags, for the version ldflag in `make build`
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install documentation toolchain
+        run: |
+          # macOS ships xsltproc; Ubuntu doesn't.
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get -qq update
+            sudo apt-get install -y xsltproc
+          fi
+          curl -fsSL -o dita-ot-3.6.zip \
+            https://github.com/dita-ot/dita-ot/releases/download/3.6/dita-ot-3.6.zip
+          unzip -q dita-ot-3.6.zip
+          echo "$PWD/dita-ot-3.6/bin" >> "$GITHUB_PATH"
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Install binaryen
+        run: grammars/setup-binaryen.sh
+
+      - name: Build the grammars
+        run: grammars/build.sh
+        shell: bash
+
+      - name: Build
+        run: make build os=${{ matrix.goos }} exe=vale
+
+      - name: Test
+        run: make test
+        env:
+          VALE_E2E_STRICT: "1" # every converter above must really be present
+
+  windows:
+    name: Test (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash # use the runner's Git bash for all steps
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # The same converters the Linux job installs.
+      - name: Install documentation toolchain
+        shell: bash
+        run: |
+          choco install --no-progress -y xsltproc
+          curl -fsSL -o dita-ot-3.6.zip \
+            https://github.com/dita-ot/dita-ot/releases/download/3.6/dita-ot-3.6.zip
+          unzip -q dita-ot-3.6.zip
+          # A Windows path: this shell's $PWD is a POSIX one PATH can't use.
+          echo "$GITHUB_WORKSPACE\\dita-ot-3.6\\bin" >> "$GITHUB_PATH"
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Install binaryen
+        run: grammars/setup-binaryen.sh
+
+      - name: Build the grammars
+        run: grammars/build.sh
+        shell: bash
+
+      - name: Build
+        run: go build -o bin/vale.exe ./cmd/vale
+
+      - name: Test
+        run: go test ./...
+        env:
+          # Fail rather than skip if a converter above didn't install, so a
+          # gap in the toolchain can't pass for coverage.
+          VALE_E2E_STRICT: "1"
+
+  # The npm packages: the build script, the launcher, and the JS API.
+  npm:
+    name: Test (npm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+
+      - run: go build -o "$RUNNER_TEMP/vale" ./cmd/vale
+
+      - run: node --test npm/test/*.test.mjs
+        env:
+          VALE_TEST_BINARY: ${{ runner.temp }}/vale
+
+  # The browser build has no CGo and no external tools, so it is its own
+  # target: build it, then drive its JavaScript API from Node the way a
+  # browser host would.
+  wasm:
+    name: Test (wasm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Install binaryen
+        run: grammars/setup-binaryen.sh
+
+      # The smoke test adds a grammar through the API; one is enough.
+      - name: Build a grammar
+        run: grammars/build.sh javascript
+
+      - name: Build and test the wasm module
+        run: make test-wasm
+
+      # The slim module leaves the grammar runtime out; it has to keep
+      # building, and reading code by its delimiters is covered under the
+      # tag by the lint packages.
+      - name: Build the slim wasm module
+        run: make wasm-slim && go test -tags vale_nocode ./internal/lint/...
+
+      # The minimal module adds the other tags; what it leaves out has to
+      # be refused, and the rest has to pass under them. The e2e suite runs
+      # the full binary, so it is left out.
+      - name: Build and test the minimal wasm module
+        run: make test-wasm-min && go test -tags "vale_nocode vale_noconvert vale_noviews vale_noexpr" $(go list ./internal/... | grep -v /internal/e2e)
+
+      # vale_nodict leaves out the default dictionary; a host whose spelling
+      # rules bring their own uses it. The rest of the spell tests need it.
+      - name: Build without the default dictionary
+        run: GOOS=js GOARCH=wasm go build -tags "$(make -s print-min-tags) vale_nodict" -o /dev/null ./cmd/valew && go test -tags vale_nodict ./internal/spell -run TestNoDefaultDictionary

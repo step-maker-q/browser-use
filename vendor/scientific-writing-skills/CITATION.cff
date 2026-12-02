@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+title: "Scientific Writing Skills: a Claude plugin distilled from Writing in the Sciences"
+message: "If you use this plugin in work you publish, please cite it, and please cite the course it derives from."
+type: software
+authors:
+  - family-names: Sosa-Trejo
+    given-names: David
+    alias: dvdsosa
+    orcid: "https://orcid.org/0000-0002-6337-8698"
+    affiliation: "Universidad de Las Palmas de Gran Canaria"
+repository-code: "https://github.com/dvdsosa/scientific-writing-skills"
+url: "https://github.com/dvdsosa/scientific-writing-skills"
+doi: "10.5281/zenodo.23194593"
+abstract: >-
+  Six AI skills and four analysis scripts for scientific writing, derived from
+  all eight units of Stanford's Writing in the Sciences (Kristin Sainani). Covers
+  sentence and paragraph editing, IMRaD manuscript structure, the writing
+  process, publication ethics and peer review, grant proposals and letters, and
+  communication with general audiences.
+keywords:
+  - scientific writing
+  - academic writing
+  - manuscript editing
+  - IMRaD
+  - peer review
+  - grant writing
+  - science communication
+  - large language models
+license: MIT
+version: 1.1.0
+date-released: "2026-10-06"
+references:
+  - type: generic
+    title: "Writing in the Sciences"
+    authors:
+      - family-names: Sainani
+        given-names: Kristin
+    institution:
+      name: Stanford University
+    url: "https://online.stanford.edu/courses/som-y0010-writing-sciences"
+    notes: "The source course. All pedagogical credit belongs here."

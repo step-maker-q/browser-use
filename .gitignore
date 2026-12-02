@@ -91,10 +91,16 @@ plot.py
 !skills/**/*.json
 !skills/**/*.csv
 !skills/**/*.pdf
+!skills/**/*.gif
+!skills/**/*report.md
+!skills/**/*SUMMARY.md
 !agents/**
 !vendor/**/*.txt
 !vendor/**/*.json
 !vendor/**/*.jsonl
 !vendor/**/*.csv
 !vendor/**/*.pdf
+!vendor/**/*.gif
+!vendor/**/*report.md
+!vendor/**/*SUMMARY.md
 !vendor/**/uv.lock

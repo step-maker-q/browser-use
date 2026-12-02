@@ -1,0 +1,251 @@
+package check
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/d5/tengo/v2"
+
+	"github.com/vale-cli/vale/v3/internal/core"
+	"github.com/vale-cli/vale/v3/internal/nlp"
+)
+
+// tengoTimeout bounds one execution of a rule's program, for both the `script`
+// rules below and the `metric` formulas beside them.
+//
+// A rule that loops without a way out would otherwise stop Vale with no output
+// and no error, which reads as the tool having crashed rather than as one rule
+// needing attention. Ending the run reports it instead.
+//
+// Generous on purpose: a script matches against a single block and a formula
+// evaluates once per file, so this sits well above what a working rule needs.
+const tengoTimeout = 2 * time.Second
+
+// ruleError reports a rule's runtime failure against the rule itself.
+//
+// The path alone identifies the file but not which check inside it stopped, and
+// a package may define several. The name is what appears in a rule's output and
+// in a user's config, so it is the handle they already have for switching the
+// thing off.
+//
+// A deadline is also restated: `context deadline exceeded` is Go's wording for
+// an internal mechanism, and a style author reading it has no reason to connect
+// it to a rule of theirs that never returns.
+func ruleError(name, field, path string, err error, timedOut bool) error {
+	msg := err.Error()
+	if timedOut {
+		msg = fmt.Sprintf("did not finish within %s", tengoTimeout)
+	}
+	if name != "" {
+		msg = name + ": " + msg
+	}
+
+	return core.NewE201FromTarget(msg, field, path)
+}
+
+// Script is Tango-based script.
+//
+// see https://github.com/d5/tengo.
+type Script struct {
+	Definition `mapstructure:",squash"`
+	Script     string
+	// Params are values the script reads by name, each one a variable it
+	// does not declare: a limit, a choice of style. A configuration sets
+	// one as it sets any rule's number, `Style.Rule[limit] = 100`, and a
+	// rule that extends this one sets its own with `params+`. So one
+	// script serves every way of a rule, where each way was a copy of it.
+	Params map[string]interface{}
+
+	// compiled is the parsed program, built once with the rule.
+	//
+	// Compiling is the expensive part of running a script, and the source
+	// never changes; only the text handed to it does. Each block gets the
+	// program's globals afresh, and a machine another block has finished with.
+	compiled *program
+
+	path string
+}
+
+// NewScript creates a new `script`-based rule.
+func NewScript(cfg *core.Config, generic baseCheck, path string) (Script, error) {
+	rule := Script{}
+
+	err := decodeRule(generic, &rule)
+	if err != nil {
+		return rule, readStructureError(err, path)
+	}
+
+	if strings.HasSuffix(rule.Script, ".tengo") {
+		file := core.FindConfigAsset(cfg, rule.Script, core.ScriptDir)
+
+		b, scriptErr := cfg.FS.ReadFile(file)
+		if scriptErr != nil {
+			return rule, core.NewE201FromTarget(
+				scriptErr.Error(), rule.Script, path)
+		}
+
+		rule.Script = string(b)
+	}
+
+	rule.path = path
+
+	variables := map[string]interface{}{"scope": ""}
+	for name, value := range rule.Params {
+		if name == "scope" || name == "matches" || slices.Contains(scriptLineNames, name) {
+			return rule, core.NewE201FromTarget(
+				fmt.Sprintf("'%s' is the script's own: a parameter needs another name", name), "params", path)
+		}
+		variables[name] = scriptValue(value)
+	}
+
+	// NOTE: We don't want to enable the`os` module because of the security
+	// implications?
+	//
+	// See #495, for example.
+	//
+	// `scope` is declared now so the compiled program has a slot for it; the
+	// value is replaced per block.
+	compiled, err := compileProgram([]byte(rule.Script), []string{"text", "fmt", "math"}, variables, scriptLineNames...)
+	if err != nil {
+		return rule, core.NewE201FromTarget(err.Error(), "script", path)
+	}
+	rule.compiled = compiled
+
+	return rule, nil
+}
+
+// Run executes the given script and returns its Alerts.
+func (s Script) Run(blk nlp.Block, _ *core.File, cfg *core.Config) ([]core.Alert, error) {
+	var alerts []core.Alert
+
+	set := map[string]tengo.Object{"scope": &tengo.String{Value: blk.Text}}
+	scriptLines(s.compiled, blk.Text, set)
+	out, err := s.compiled.run(tengoTimeout, set, "matches")
+	if err != nil {
+		return alerts, ruleError(s.Name, "script", s.path, err, errors.Is(err, errProgramTimeout))
+	}
+	found, _ := out[0].([]interface{})
+
+	for _, match := range parseMatches(found) {
+		begin, end := match["begin"].(int), match["end"].(int)
+		matchText := blk.Text[begin:end]
+		// NOTE: We can't call `makeAlert` here because `script`-based rules
+		// don't use our custom regexp2 library, which means the offsets
+		// (`re2loc`) will be off.
+		a := core.Alert{
+			Check:    s.Name,
+			Severity: s.Level,
+			Span:     []int{begin, end},
+			Link:     s.Link,
+			Match:    matchText,
+			Action:   s.Action}
+		// The script indexed the block; an alert's byte offsets index the
+		// document. A block that is its own document, the raw scope or a
+		// plain-text file, needs no translation, and one the runs never
+		// mapped is left to the text search, which has the match to find.
+		if src, last, ok := sourceSpan(blk, begin, end); ok {
+			a.Span, a.HasByteOffsets = []int{src, last}, true
+		}
+
+		// A match may say what it should be instead: the script that found
+		// it is the one that knows.
+		if fix, ok := match["fix"].(string); ok {
+			// Written as it is: a `$` in it is not a group of the match.
+			fix = strings.ReplaceAll(fix, "$", "$$")
+			a.Action = core.Action{Name: "replace", Params: []string{fix}, Exact: readsRaw(s.Scope)}
+		}
+
+		if matchMsg, ok := match["message"].(string); ok {
+			a.Message, a.Description = formatMessages(matchMsg, s.Description, matchText)
+		} else {
+			a.Message, a.Description = formatMessages(s.Message, s.Description, matchText)
+		}
+
+		if err = resolveFix(&a, cfg); err != nil {
+			return alerts, err
+		}
+		alerts = append(alerts, a)
+	}
+
+	return alerts, nil
+}
+
+func parseMatches(a []interface{}) []map[string]interface{} {
+	matches := []map[string]interface{}{}
+	for _, i := range a {
+		m, _ := i.(map[string]interface{})
+		match := map[string]interface{}{
+			"begin": int(m["begin"].(int64)),
+			"end":   int(m["end"].(int64)),
+		}
+
+		if msg, ok := m["message"].(string); ok {
+			match["message"] = msg
+		}
+		if fix, ok := m["fix"].(string); ok {
+			match["fix"] = fix
+		}
+
+		matches = append(matches, match)
+	}
+	return matches
+}
+
+// Fields provides access to the internal rule definition.
+func (s Script) Fields() Definition {
+	return s.Definition
+}
+
+// Pattern is the internal regex pattern used by this rule.
+func (s Script) Pattern() string {
+	return s.Script
+}
+
+// sourceSpan carries a span of the block's text to the document, reporting
+// whether the block knows where that text came from.
+func sourceSpan(blk nlp.Block, begin, end int) (int, int, bool) {
+	if begin < 0 || end < begin || end > len(blk.Text) {
+		return 0, 0, false
+	}
+	if blk.Text == blk.Context {
+		return begin, end, true
+	}
+	src := blk.SourceOffset(begin)
+	if src < 0 {
+		return 0, 0, false
+	}
+	if end == begin {
+		return src, src, true
+	}
+	last := blk.SourceOffset(end - 1)
+	if last < src {
+		return 0, 0, false
+	}
+	return src, last + 1, true
+}
+
+// scriptValue is a parameter as a script reads it. One set in a
+// configuration arrives as text, and is the number or the truth it spells.
+func scriptValue(value interface{}) interface{} {
+	text, ok := value.(string)
+	if !ok {
+		return value
+	}
+	if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return n
+	}
+	if f, err := strconv.ParseFloat(text, 64); err == nil {
+		return f
+	}
+	switch text {
+	case "true":
+		return true
+	case "false":
+		return false
+	}
+	return text
+}

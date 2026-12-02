@@ -1,0 +1,1186 @@
+package lint
+
+import (
+	"bytes"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
+
+	"github.com/vale-cli/vale/v3/internal/check"
+	"github.com/vale-cli/vale/v3/internal/core"
+	"github.com/vale-cli/vale/v3/internal/docscheck"
+	"github.com/vale-cli/vale/v3/internal/nlp"
+)
+
+// `raw` beside a `doc(...)` term is the page's blocks as written, each its
+// own source lines with their markers, fences, underlines and indentation:
+// see check.RawBlock. They are built only when a rule asks for them.
+
+// markupBlock is one block as written.
+type markupBlock struct {
+	text   string
+	table  bool   // a table, whose pipes end a cell and what is in it
+	code   bool   // a block of code, which holds nothing but its text
+	offset int    // where it begins in the source
+	in     string // the selections it is in
+	// layout counts how the block is laid out, for `metric`.
+	layout map[string]int
+}
+
+// An owner is a block written on some of the page's lines.
+type owner struct {
+	in   string // the selections it is in
+	code bool
+	// exact is a block whose reader said where it is.
+	exact bool
+	// fenced is code written between fences.
+	fenced bool
+	// frontMatter is the block of code the page's front matter is read as.
+	frontMatter bool
+	// heading is the block's level when it is a heading, 1 to 6.
+	heading int
+	// table is a table.
+	table bool
+}
+
+// placed is a page's blocks as written: the source, each line's block,
+// and the blocks of code.
+type placed struct {
+	src    string
+	starts []int
+	blocks []markupBlock
+	code   []codeSpan
+	// marked is each emphasis the reader placed, by where it is in src.
+	marked []nlp.Inline
+	owned  []*owner
+	// firstAt is the `::first-line` selections that open on each line.
+	firstAt map[int]string
+	// itemAt is, for a line an ordered list's item opens on, which item of
+	// its list it is, from 1.
+	itemAt map[int]int
+	// listAt is, for a line a list's item opens on, the lines its list's
+	// first and second items open on; the second is 0 in a list of one.
+	listAt map[int][2]int
+	// lists is, for a line inside a list, how deep in lists it is, from 0,
+	// and the first and last lines of the outermost list it is in.
+	lists map[int][3]int
+	// shapeAt is, for a line a list's item opens on, how its list is set
+	// out, and which of its items this is, from 0.
+	shapeAt map[int]itemShape
+}
+
+// listShape is how a list is set out: the line each of its items opens on,
+// and the lines, after an item's first, that the blocks it holds open on.
+// The gaps between its items are counted from these when a rule asks.
+type listShape struct {
+	items []int
+	parts []int
+	// loose and tight are the items that have a blank line above them,
+	// and that have none; split is whether an item holds a block with a
+	// blank line above it. -1 until counted.
+	loose, tight, split int
+	// aligned is whether every item's number ends in the same column.
+	aligned int
+}
+
+type itemShape struct {
+	list *listShape
+	nth  int
+}
+
+// codeSpan is a block of code: its lines, 1-based, and whether it is
+// written between fences or indented.
+type codeSpan struct {
+	first, last int
+	fenced      bool
+	indented    bool
+}
+
+// reLineComment is an HTML comment written on one line.
+var reLineComment = regexp.MustCompile(`<!--.*?-->`)
+
+// placeBlocks returns the page's blocks as written, from the parsed
+// document view. A line belongs to the innermost block written on it.
+//
+// Markdown's elements say which lines they are on, so its blocks are exact.
+// The other formats' are placed by their text. It is called before the
+// walk, which masks the lines it has read.
+func placeBlocks(f *core.File, tree *html.Node) *placed {
+	p := ownedLines(tree, len(f.Lines))
+	if p == nil || !markdownExts[f.NormedExt] {
+		exact := p
+		if p = claimedLines(f, tree); p == nil {
+			return nil
+		}
+		// A reader that says where some of its blocks are, the ones it
+		// shows no text for, is believed over where their neighbors were
+		// found.
+		if exact != nil {
+			for i, o := range exact.owned {
+				if o != nil {
+					p.owned[i] = o
+				}
+			}
+		}
+	}
+	owned := p.owned
+
+	starts := make([]int, len(f.Lines)+1)
+	for i, line := range f.Lines {
+		starts[i+1] = starts[i] + len(line)
+	}
+	p.src, p.starts = strings.Join(f.Lines, ""), starts
+	blank := func(n int) bool {
+		return n >= 1 && n <= len(f.Lines) && strings.TrimRight(f.Lines[n-1], " \t\r\n") == ""
+	}
+
+	// commented is the lines that hold nothing but a comment, or part of
+	// one written over several lines.
+	commented := make([]bool, len(f.Lines)+2)
+	open := false
+	for i, line := range f.Lines {
+		rest := reLineComment.ReplaceAllString(line, "")
+		if open {
+			end := strings.Index(rest, "-->")
+			if end < 0 {
+				commented[i+1] = true
+				continue
+			}
+			rest, open = rest[end+3:], false
+		}
+		if start := strings.Index(rest, "<!--"); start >= 0 {
+			rest, open = rest[:start], true
+		}
+		commented[i+1] = strings.Trim(rest, "> \t\r\n") == "" && strings.TrimSpace(line) != ""
+	}
+	// between is a line that separates two blocks: an empty one, a
+	// blockquote's `>` on its own, or a comment on its own. A reader sees
+	// nothing there.
+	between := func(n int) bool {
+		if n < 1 || n > len(f.Lines) {
+			return false
+		}
+		return commented[n] || strings.Trim(f.Lines[n-1], "> \t\r\n") == ""
+	}
+
+	// An empty line is between blocks wherever it is, as is a blockquote's
+	// `>` with nothing after it. Only code holds its own.
+	skip := make([]bool, len(f.Lines)+2)
+	for n := 1; n <= len(f.Lines); n++ {
+		if o := owned[n]; o != nil && o.code {
+			continue
+		}
+		if blank(n) {
+			owned[n] = nil
+		} else if line := f.Lines[n-1]; strings.Contains(line, ">") && strings.Trim(line, "> \t\r\n") == "" {
+			owned[n], skip[n] = nil, true
+		}
+	}
+
+	// Front matter the parser never saw is nobody's lines: it ends at the
+	// line that closes it.
+	frontMatterEnd := 0
+	if len(f.Lines) > 0 {
+		if mark := strings.TrimSpace(f.Lines[0]); mark == "---" || mark == "+++" {
+			for n := 2; n <= len(f.Lines) && owned[n] == nil; n++ {
+				if strings.TrimSpace(f.Lines[n-1]) == mark {
+					frontMatterEnd = n
+					break
+				}
+			}
+		}
+	}
+
+	slice := func(first, last int, in string) markupBlock {
+		text := strings.Join(f.Lines[first-1:last], "")
+		if ids := p.firstAt[first]; ids != "" {
+			in = strings.TrimSpace(in + " " + ids)
+		}
+		mb := markupBlock{text: strings.TrimRight(text, "\r\n"), offset: starts[first-1], in: in}
+
+		before, after, comments := 0, 0, 0
+		for between(first - 1 - before) {
+			if commented[first-1-before] {
+				comments++
+			}
+			before++
+		}
+		for between(last + 1 + after) {
+			after++
+		}
+		// width is the longest line, and wrap the furthest along a line
+		// that its last word starts: a line that could have been broken
+		// before a limit and wasn't.
+		width, widthAt, wrap, wrapAt := 0, first, 0, first
+		for i, line := range f.Lines[first-1 : last] {
+			line = strings.TrimRight(line, "\r\n")
+			if n := nlp.StrLen(line); n > width {
+				width, widthAt = n, first+i
+			}
+			if sp := strings.LastIndexAny(line, " \t"); sp >= 0 {
+				col := nlp.StrLen(line[:sp]) + 2
+				if sp == len(line)-1 {
+					// No word follows the last space.
+					col = nlp.StrLen(line)
+				}
+				if col > wrap {
+					wrap, wrapAt = col, first+i
+				}
+			}
+		}
+		head := f.Lines[first-1]
+		listIndent, listStart, listSecond := 0, -1, -1
+		if at, ok := p.listAt[first]; ok {
+			opener := f.Lines[at[0]-1]
+			listIndent = indentOf(opener)
+			listStart = leadingNumber(opener)
+			if at[1] > 0 {
+				listSecond = leadingNumber(f.Lines[at[1]-1])
+			}
+		}
+		// How the list this item is in is set out: which item it is, and
+		// how many of the items after the first have a blank line above
+		// them, how many have none, and whether any item holds a block
+		// with a blank line above it.
+		listItem, listLoose, listTight, listSplit, listAligned := 0, 0, 0, 0, 0
+		if at, ok := p.shapeAt[first]; ok {
+			shape := at.list
+			if shape.loose < 0 {
+				shape.loose = 0
+				for _, line := range shape.items[1:] {
+					if between(line - 1) {
+						shape.loose++
+					} else {
+						shape.tight++
+					}
+				}
+				for _, line := range shape.parts {
+					if between(line - 1) {
+						shape.split = 1
+					}
+				}
+				shape.aligned = 1
+				for _, line := range shape.items {
+					if numberEnd(f.Lines[line-1]) != numberEnd(f.Lines[shape.items[0]-1]) {
+						shape.aligned = 0
+					}
+				}
+			}
+			listItem, listLoose, listTight, listSplit = at.nth+1, shape.loose, shape.tight, shape.split
+			listAligned = shape.aligned
+		}
+		listDepth, listBegin, listEnd := -1, 0, 0
+		if in, ok := p.lists[first]; ok {
+			listDepth, listBegin, listEnd = in[0], btoi(first == in[1]), btoi(last == in[2])
+		}
+		mb.layout = map[string]int{
+			"line": first, "lines": last - first + 1, "width": width,
+			"wrap": wrap, "width_line": widthAt, "wrap_line": wrapAt,
+			"item": p.itemAt[first], "number": leadingNumber(head),
+			// What the list this item is in opens with: its first item's
+			// indentation and number, and its second item's number.
+			"list_indent": listIndent, "list_start": listStart, "list_second": listSecond,
+			// How deep in lists the block is, from 0, or -1 outside one;
+			// and whether it opens or ends the outermost list it is in.
+			"list_depth": listDepth, "list_begin": listBegin, "list_end": listEnd,
+			"list_item": listItem, "list_loose": listLoose, "list_tight": listTight, "list_split": listSplit,
+			// Whether every item of the list ends its number in the same
+			// column, and how many digits this one's is written with.
+			"list_aligned": listAligned, "number_width": numberWidth(head),
+			"indent":       indentOf(head),
+			"blank_before": before, "blank_after": after,
+			// What follows a block is reported where the block ends.
+			"blank_after_line": last,
+			"comment_before":   comments,
+			// Front matter is not written on the page: what follows it is first.
+			"first": btoi(first-before <= 1 || frontMatterEnd > 0 && first-before-1 == frontMatterEnd),
+			"last":  btoi(last+after >= len(f.Lines)),
+		}
+		return mb
+	}
+
+	var blocks []markupBlock
+	prevHeading := 0
+	above := map[string]int{}
+	var beside [7]map[string]int
+	for l := range beside {
+		beside[l] = map[string]int{}
+	}
+	for first := 1; first <= len(f.Lines); {
+		o := owned[first]
+		if skip[first] {
+			first++
+			continue
+		}
+		if o == nil && blank(first) {
+			// A run of more than one empty line is a block of its own: the
+			// gap, for a rule about how wide it is. The empty lines under
+			// front matter are not on the page.
+			last := first
+			for owned[last+1] == nil && blank(last+1) {
+				last++
+			}
+			above := owned[first-1]
+			if last > first && (above == nil || !above.frontMatter) && (frontMatterEnd == 0 || first-1 != frontMatterEnd) {
+				blocks = append(blocks, markupBlock{
+					text:   strings.Join(f.Lines[first-1:last], ""),
+					offset: starts[first-1],
+				})
+			}
+			first = last + 1
+			continue
+		}
+		if o == nil && first <= frontMatterEnd {
+			// Front matter is not written on the page.
+			first = frontMatterEnd + 1
+			continue
+		}
+		last := first
+		for last < len(f.Lines) && owned[last+1] == o && !skip[last+1] &&
+			(o != nil || strings.TrimRight(f.Lines[last], "\r\n") != "") {
+			last++
+		}
+		in := ""
+		if o != nil {
+			in = o.in
+			if o.code {
+				p.code = append(p.code, codeSpan{first: first, last: last, fenced: o.fenced, indented: o.exact && !o.fenced})
+			}
+		}
+		mb := slice(first, last, in)
+		mb.table = o != nil && o.table
+		mb.code = o != nil && o.code
+		if o != nil && o.heading > 0 {
+			// A heading's level, and the level of the heading before it
+			// on the page: 0 for the page's first.
+			mb.layout["heading_level"], mb.layout["heading_prev"] = o.heading, prevHeading
+			prevHeading = o.heading
+
+			// How many headings above it say the same: on the page, and
+			// among the ones beside it under the same heading.
+			said := headingText(mb.text)
+			for l := o.heading + 1; l <= 6; l++ {
+				beside[l] = map[string]int{}
+			}
+			mb.layout["heading_seen"], mb.layout["heading_seen_beside"] = above[said], beside[o.heading][said]
+			above[said]++
+			beside[o.heading][said]++
+		}
+		if o != nil && o.fenced {
+			// Whether a fence is closed by a line of its own: one left open
+			// runs to the end of what holds it.
+			mb.layout["fence_closed"] = btoi(last > first && reFenceMark.MatchString(strings.TrimRight(f.Lines[last-1], "\r\n")))
+		}
+		blocks = append(blocks, mb)
+		first = last + 1
+	}
+	p.blocks = blocks
+	return p
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// ownedLines returns, for each line (1-based), the innermost element
+// written on it, or nil when no element says where it is.
+func ownedLines(tree *html.Node, n int) *placed {
+	p := &placed{owned: make([]*owner, n+2), firstAt: map[int]string{}, itemAt: map[int]int{}, listAt: map[int][2]int{}, lists: map[int][3]int{}, shapeAt: map[int]itemShape{}}
+	found := false
+
+	// Elements are visited outermost first, so the last to claim a line is
+	// the innermost on it.
+	// depth is how deep in lists an element is, and nested the same without
+	// regard to quotations: what the outermost list is counted by.
+	depth, nested, top := -1, -1, [2]int{}
+	var visit func(node *html.Node)
+	visit = func(node *html.Node) {
+		isList := node.Type == html.ElementNode && (node.Data == "ul" || node.Data == "ol")
+		if isList {
+			depth++
+			nested++
+			defer func() { depth--; nested-- }()
+		}
+		if node.Type == html.ElementNode && node.Data == "blockquote" {
+			// A list in a quotation is as deep as it is in the quotation.
+			outer := depth
+			depth = -1
+			defer func() { depth = outer }()
+		}
+		if node.Type == html.ElementNode && len(node.Attr) > 0 && (node.Data == "em" || node.Data == "strong") {
+			from, to, _ := strings.Cut(getAttribute(html.Token{Attr: node.Attr}, atAttr), "-")
+			a, errA := strconv.Atoi(from)
+			b, errB := strconv.Atoi(to)
+			if errA == nil && errB == nil && b > a {
+				kind := "emphasis"
+				if node.Data == "strong" {
+					kind = "strong"
+				}
+				p.marked = append(p.marked, nlp.Inline{Scope: kind, Begin: a, End: b})
+			}
+		}
+		if node.Type == html.ElementNode && len(node.Attr) > 0 {
+			tok := html.Token{Attr: node.Attr}
+			first, last, ok := strings.Cut(getAttribute(tok, srcAttr), "-")
+			a, errA := strconv.Atoi(first)
+			b, errB := strconv.Atoi(last)
+			if ok && errA == nil && errB == nil && a >= 1 && b <= n && b >= a {
+				if isList && nested == 0 {
+					top = [2]int{a, b}
+				}
+				if nested >= 0 {
+					for i := a; i <= b; i++ {
+						p.lists[i] = [3]int{depth, top[0], top[1]}
+					}
+				}
+				if ids := getAttribute(tok, firstAttr); ids != "" {
+					p.firstAt[a] = strings.TrimSpace(p.firstAt[a] + " " + ids)
+				}
+				o := &owner{in: getAttribute(tok, inAttr), code: node.Data == "pre", exact: true}
+				if len(node.Data) == 2 && node.Data[0] == 'h' && node.Data[1] >= '1' && node.Data[1] <= '6' {
+					o.heading = int(node.Data[1] - '0')
+				}
+				o.frontMatter = o.code && a <= 2
+				o.table = node.Data == "table"
+				o.fenced = slices.Contains(strings.Fields(getAttribute(tok, "class")), fencedClass)
+				for i := a; i <= b; i++ {
+					p.owned[i] = o
+				}
+				if node.Data == "li" && node.Parent != nil {
+					var opens [2]int
+					seen := 0
+					for sib := node.Parent.FirstChild; sib != nil && seen < 2; sib = sib.NextSibling {
+						if sib.Type != html.ElementNode || sib.Data != "li" {
+							continue
+						}
+						from, _, _ := strings.Cut(getAttribute(html.Token{Attr: sib.Attr}, srcAttr), "-")
+						if line, err := strconv.Atoi(from); err == nil && line >= 1 && line <= n {
+							opens[seen] = line
+						}
+						seen++
+					}
+					if opens[0] > 0 {
+						p.listAt[a] = opens
+					}
+				}
+				if node.Data == "li" && node.Parent != nil && node.Parent.Data == "ol" {
+					nth := 1
+					for sib := node.PrevSibling; sib != nil; sib = sib.PrevSibling {
+						if sib.Type == html.ElementNode && sib.Data == "li" {
+							nth++
+						}
+					}
+					p.itemAt[a] = nth
+				}
+				found = true
+			}
+		}
+		if isList {
+			// The list's items, and the blocks each one holds below its
+			// first line: only what is written straight inside it, so a
+			// list nested in an item is one block of that item.
+			shape := &listShape{loose: -1}
+			for item := node.FirstChild; item != nil; item = item.NextSibling {
+				at, _, ok := writtenOn(item, n)
+				if !ok || item.Data != "li" {
+					continue
+				}
+				p.shapeAt[at] = itemShape{list: shape, nth: len(shape.items)}
+				shape.items = append(shape.items, at)
+				for part := item.FirstChild; part != nil; part = part.NextSibling {
+					if from, _, placed := writtenOn(part, n); placed && from > at {
+						shape.parts = append(shape.parts, from)
+					}
+				}
+			}
+		}
+		for c := node.FirstChild; c != nil; c = c.NextSibling {
+			visit(c)
+		}
+	}
+	visit(tree)
+
+	if !found {
+		return nil
+	}
+	return p
+}
+
+// writtenOn is the lines an element says it was written on.
+func writtenOn(node *html.Node, n int) (int, int, bool) { //nolint:unparam // both ends, as written
+	if node.Type != html.ElementNode || len(node.Attr) == 0 {
+		return 0, 0, false
+	}
+	first, last, ok := strings.Cut(getAttribute(html.Token{Attr: node.Attr}, srcAttr), "-")
+	a, errA := strconv.Atoi(first)
+	b, errB := strconv.Atoi(last)
+	if !ok || errA != nil || errB != nil || a < 1 || b > n || b < a {
+		return 0, 0, false
+	}
+	return a, b, true
+}
+
+var (
+	reFirstAttr = regexp.MustCompile(firstAttr + `="([^"]*)"`)
+	reInAttr    = regexp.MustCompile(inAttr + `="([^"]*)"`)
+)
+
+// claimedLines is ownedLines for a format whose reader doesn't say where
+// its blocks are. They are placed by their text, outermost first, and what
+// is written inside one (a list's items, the code in an item) is placed
+// inside its lines the same way.
+func claimedLines(f *core.File, tree *html.Node) *placed {
+	var raw bytes.Buffer
+	if err := html.Render(&raw, tree); err != nil {
+		return nil
+	}
+	p := &placed{owned: make([]*owner, len(f.Lines)+2), firstAt: map[int]string{}, itemAt: map[int]int{}}
+
+	var claim func(blocks []core.Block, base, depth int, within string)
+	claim = func(blocks []core.Block, base, depth int, within string) {
+		for _, b := range blocks {
+			first, last := base+b.Start, base+b.End
+			if len(b.Children) > 0 {
+				// A container is its blocks; its own lines are delimiters.
+				claim(b.Children, base, depth, within)
+				continue
+			}
+			if first < 1 || last > len(f.Lines) || last < first || (b.HTML == "" && depth == 0) {
+				continue
+			}
+			if b.Kind == "raw" && depth > 0 {
+				// Lines nothing inside was written on stay the block's own.
+				continue
+			}
+			// Text with no element of its own (an item's first line) is in
+			// whatever the block around it is in.
+			o := &owner{in: within, code: b.Kind == "code"}
+			open := -1
+			if strings.HasPrefix(b.HTML, "<") {
+				open = strings.IndexByte(b.HTML, '>')
+			}
+			if open > 0 {
+				if m := reInAttr.FindStringSubmatch(b.HTML[:open]); m != nil {
+					o.in = m[1]
+				}
+				if m := reFirstAttr.FindStringSubmatch(b.HTML[:open]); m != nil {
+					p.firstAt[first] = strings.TrimSpace(p.firstAt[first] + " " + m[1])
+				}
+			}
+			if b.Kind == "code" {
+				first = withDirective(f.Lines, p.owned, first)
+			}
+			for i := first; i <= last; i++ {
+				p.owned[i] = o
+			}
+			if inner := innerBlocks(b.HTML, open); inner != "" && depth < 8 {
+				claim(docscheck.Inside([]byte(inner), f.Lines[first-1:last]), first-1, depth+1, o.in)
+			}
+		}
+	}
+	claim(docscheck.Blocks(raw.Bytes(), f.Lines, f.NormedExt), 0, 0, "")
+	return p
+}
+
+// reDirective opens a block of code in reStructuredText: `.. code-block:: sh`.
+var reDirective = regexp.MustCompile(`^\s*\.\. [\w-]+::`)
+
+// withDirective returns the line a code block opens on, counting the
+// directive written above its text: the converter shows the text alone.
+func withDirective(lines []string, owned []*owner, first int) int {
+	at := first - 1
+	for at >= 1 && owned[at] == nil && strings.TrimSpace(lines[at-1]) == "" {
+		at--
+	}
+	if at >= 1 && owned[at] == nil && reDirective.MatchString(lines[at-1]) {
+		return at
+	}
+	return first
+}
+
+// reNestedBlock is an element that opens a block inside another.
+var reNestedBlock = regexp.MustCompile(`<(pre|li|ul|ol|dl|blockquote|table|p|h[1-6]|hr)[\s>/]`)
+
+// innerBlocks returns what is inside a block's outer element, when that
+// holds blocks of its own; open is where the outer element's tag ends.
+func innerBlocks(outer string, open int) string {
+	if open <= 0 {
+		return ""
+	}
+	end := strings.LastIndex(outer, "</")
+	if end <= open {
+		return ""
+	}
+	inner := outer[open+1 : end]
+	if !reNestedBlock.MatchString(inner) {
+		return ""
+	}
+	return inner
+}
+
+// headingText is what a heading says, as written: without its `#`s or its
+// underline, and with one space wherever it has several.
+func headingText(block string) string {
+	line, rest, _ := strings.Cut(block, "\n")
+	line = strings.TrimLeft(line, " \t>")
+	if strings.HasPrefix(line, "#") {
+		line = strings.TrimRight(strings.TrimLeft(line, "#"), " \t")
+		// Closing `#`s are set off by a space: `C#` ends in its own.
+		if open := strings.TrimRight(line, "#"); open == "" || strings.HasSuffix(open, " ") || strings.HasSuffix(open, "\t") {
+			line = open
+		}
+	} else if rest != "" {
+		// Underlined: every line but the last is its text.
+		lines := strings.Split(block, "\n")
+		line = strings.Join(lines[:len(lines)-1], " ")
+	}
+	return strings.Join(strings.Fields(line), " ")
+}
+
+// indentOf is how far a line's text is indented. In a quotation it is
+// counted from the `>`, less the one space that follows a marker.
+func indentOf(line string) int {
+	rest := strings.TrimLeft(line, " \t")
+	if !strings.HasPrefix(rest, ">") {
+		return len(line) - len(rest)
+	}
+	for strings.HasPrefix(rest, ">") {
+		rest = strings.TrimPrefix(strings.TrimPrefix(rest, ">"), " ")
+		if next := strings.TrimLeft(rest, " \t"); strings.HasPrefix(next, ">") {
+			rest = next
+		}
+	}
+	return len(rest) - len(strings.TrimLeft(rest, " \t"))
+}
+
+// reLeadingNumber is the number a line opens with, after its indentation
+// and any quote markers.
+var reLeadingNumber = regexp.MustCompile(`^[ \t>]*(\d+)`)
+
+// numberEnd is the column the number a line opens with ends in, and
+// numberWidth how many digits it is written with: 0 when it opens with none.
+func numberEnd(line string) int {
+	return len(reLeadingNumber.FindString(line))
+}
+
+func numberWidth(line string) int {
+	if m := reLeadingNumber.FindStringSubmatch(line); m != nil {
+		return len(m[1])
+	}
+	return 0
+}
+
+// leadingNumber is the number a line opens with, after its indentation and
+// any quote markers: an ordered list item's. -1 when it opens with none.
+func leadingNumber(line string) int {
+	line = strings.TrimLeft(line, " \t>")
+	end := 0
+	for end < len(line) && end < 9 && line[end] >= '0' && line[end] <= '9' {
+		end++
+	}
+	if end == 0 || end >= len(line) || (line[end] != '.' && line[end] != ')') {
+		return -1
+	}
+	n, _ := strconv.Atoi(line[:end])
+	return n
+}
+
+// lintMarkup lints each block as written.
+func (l *Linter) lintMarkup(f *core.File, p *placed) error {
+	if p == nil {
+		return nil
+	}
+	src := p.src
+	inline := make([][]nlp.Inline, len(p.blocks))
+	for i, b := range p.blocks {
+		if !b.code {
+			inline[i] = inlineSpans(b.text, b.table)
+			for _, in := range p.marked {
+				if in.Begin >= b.offset && in.End <= b.offset+len(b.text) {
+					scope := in.Scope
+					if wordAt(src, in.Begin-1) || wordAt(src, in.End) {
+						// Part of a word: `*n*th`.
+						scope += ".intraword"
+					}
+					inline[i] = append(inline[i], nlp.Inline{Scope: scope, Begin: in.Begin - b.offset, End: in.End - b.offset})
+				}
+			}
+		}
+	}
+	if l.readsSpan("link") {
+		resolveLinks(p.blocks, inline)
+	}
+	for i, b := range p.blocks {
+		scope := check.RawBlock
+		for _, id := range strings.Fields(b.in) {
+			scope += ".in." + id
+		}
+		blk := nlp.NewLinedBlock(src, b.text, scope+f.RealExt, -1)
+		blk.Offset = b.offset
+		blk.Metrics = b.layout
+		blk.Inline = inline[i]
+		if err := l.lintBlock(f, blk, len(f.Lines), 0, false); err != nil {
+			return err
+		}
+		// Each thing the block holds that a rule reads on its own.
+		for _, in := range blk.Inline {
+			kind, _, _ := strings.Cut(in.Scope, ".")
+			if !l.readsSpan(kind) {
+				continue
+			}
+			span := nlp.NewLinedBlock(src, b.text[in.Begin:in.End], check.RawSpan+"."+in.Scope+strings.TrimPrefix(scope, check.RawBlock)+f.RealExt, -1)
+			span.Offset = b.offset + in.Begin
+			if err := l.lintBlock(f, span, len(f.Lines), 0, false); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// codeSpans is where a block as written has inline code: each span from
+// its opening backticks to its closing ones, as `code`.
+//
+// A rule about markup means the markup, not an example of it: `<b>` in a
+// code span is not HTML, and a URL there is not bare. A scope says so with
+// `~code`, as a prose rule does, in place of a pattern that works out for
+// itself whether it is in code.
+//
+// A span opens with a run of backticks that no backslash escapes, and
+// closes with the next run as long. A run nothing closes is text.
+func codeSpans(text string, table bool) []nlp.Inline {
+	if !strings.Contains(text, "`") {
+		return nil
+	}
+	var spans []nlp.Inline
+	n := len(text)
+	for i := 0; i < n; {
+		switch text[i] {
+		case '\\':
+			i += 2
+			continue
+		case '`':
+		default:
+			i++
+			continue
+		}
+		open := i
+		for i < n && text[i] == '`' {
+			i++
+		}
+		run := i - open
+		for k := i; k < n; {
+			if table && (text[k] == '\n' || text[k] == '|' && text[k-1] != '\\') {
+				// A cell ends what is open in it.
+				break
+			}
+			if text[k] != '`' {
+				k++
+				continue
+			}
+			shut := k
+			for k < n && text[k] == '`' {
+				k++
+			}
+			if k-shut == run {
+				spans = append(spans, nlp.Inline{Scope: "code", Begin: open, End: k})
+				i = k
+				break
+			}
+		}
+	}
+	return spans
+}
+
+// outsideInline is the alerts a rule found in a block as written, without
+// those that start inside an inline element its scope negates. One that
+// starts where the element does, or runs on into it, is kept: the rule
+// matched what is written outside.
+func outsideInline(alerts []core.Alert, blk nlp.Block, excluded []string) []core.Alert {
+	if len(excluded) == 0 {
+		return alerts
+	}
+	kept := alerts[:0]
+	for _, a := range alerts {
+		// Where the match is in the block, in characters: an alert placed
+		// in the file keeps that beside where it is in the file. A script's
+		// says only where it is in the file, and a script reads what it likes.
+		span := a.BlockSpan
+		if len(span) != 2 && !a.HasByteOffsets {
+			span = a.Span
+		}
+		inside := false
+		if len(span) == 2 {
+			if at, _, ok := blk.ByteSpan(span[0], span[1]); ok {
+				for _, in := range blk.Inline {
+					if at > in.Begin && at < in.End && slices.Contains(excluded, strings.SplitN(in.Scope, ".", 2)[0]) {
+						inside = true
+						break
+					}
+				}
+			}
+		}
+		if !inside {
+			kept = append(kept, a)
+		}
+	}
+	return kept
+}
+
+// What a block as written holds besides inline code, for a scope to leave
+// out with `~comment`, `~link`, `~url`, `~html` and `~math`, as it does code.
+// An emphasis, `emphasis` or `strong`, is placed by the page's reader, in
+// Markdown: see atAttr. One that is part of a word, `*n*th`, is also
+// `.intraword`.
+//
+//   - comment: an HTML comment, from `<!--` to `-->`.
+//   - link: anything written as a link or an image, its text and where it
+//     goes: `[text](to)`, `[text][label]`, `[label]`, `[label]: to`, and
+//     an address in angle brackets.
+//   - url: where a link goes, of those: `(to)`, `: to`, `<to>`.
+//   - html: a tag.
+//   - math: what is between dollar signs, `$x$` or `$$x$$`.
+//
+// They are told by how they are written, not by what the page defines:
+// `[text]` is a link here whether or not anything gives it somewhere to
+// go, since a rule about what is written beside links means that too.
+var (
+	reAutolink = regexp.MustCompile(`^<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>`)
+	reHTMLTag  = regexp.MustCompile(`^</?[A-Za-z][^<>]*>`)
+)
+
+// inlineSpans is where a block as written has inline code, comments, links
+// and tags.
+func inlineSpans(text string, table bool) []nlp.Inline {
+	if !strings.ContainsAny(text, "`[<$") {
+		return nil
+	}
+	spans := codeSpans(text, table)
+	code := slices.Clone(spans)
+	spans = append(spans, mathSpans(text, code, table)...)
+	if !strings.ContainsAny(text, "[<") {
+		return spans
+	}
+	add := func(scope string, begin, end int) {
+		spans = append(spans, nlp.Inline{Scope: scope, Begin: begin, End: end})
+	}
+	// past is where the code span that starts at i ends, or i.
+	ends := make(map[int]int, len(code))
+	for _, c := range code {
+		ends[c.Begin] = c.End
+	}
+	past := func(i int) int {
+		if text[i] != '`' {
+			return i
+		}
+		if end, ok := ends[i]; ok {
+			return end
+		}
+		return i
+	}
+	// tails is where what follows a link's text ends, by where it starts:
+	// a label or an address is part of its link, and holds none.
+	tails := map[int]int{}
+
+	n := len(text)
+	for i := 0; i < n; i++ {
+		if end := past(i); end > i {
+			i = end - 1
+			continue
+		}
+		if end, ok := tails[i]; ok {
+			i = end - 1
+			continue
+		}
+		switch text[i] {
+		case '\\':
+			i++
+		case '<':
+			rest := text[i:]
+			switch {
+			case strings.HasPrefix(rest, "<!--"):
+				end := strings.Index(rest, "-->")
+				if end < 0 {
+					end = len(rest) - 3
+				}
+				add("comment", i, i+end+3)
+				i += end + 2
+			case reAutolink.MatchString(rest):
+				end := i + len(reAutolink.FindString(rest))
+				add("link.autolink", i, end)
+				add("url", i, end)
+				i = end - 1
+			default:
+				if tag := reHTMLTag.FindString(rest); tag != "" {
+					add("html", i, i+len(tag))
+				}
+			}
+		case '[':
+			shut := closingBracket(text, i, past)
+			if shut < 0 {
+				continue
+			}
+			end := shut + 1
+			kind := "link.shortcut"
+			switch {
+			case end < n && text[end] == '(':
+				// Where it goes, and a title: or it is not a link, and
+				// what is in the parentheses is text.
+				if to := linkTo(text[end+1:]); end+1+to < n && text[end+1+to] == ')' {
+					add("url", end, end+to+2)
+					end += to + 2
+					kind = "link.inline"
+				}
+			case end < n && text[end] == '[':
+				if label := strings.IndexByte(text[end:], ']'); label > 0 && !strings.Contains(text[end:end+label], "\n\n") {
+					kind = "link.full"
+					if label == 1 {
+						kind = "link.collapsed"
+					}
+					end += label + 1
+				}
+			case end < n && text[end] == ':' && strings.Trim(text[strings.LastIndexByte(text[:i], '\n')+1:i], " \t>") == "":
+				// A definition, to the end of its line: unless what
+				// follows its address is no title.
+				line := text[end+1:]
+				if eol := strings.IndexByte(line, '\n'); eol >= 0 {
+					line = line[:eol]
+				}
+				// With nowhere to go it defines nothing: `[!NOTE]:`.
+				if strings.TrimSpace(line) != "" && linkTo(line) == len(line) {
+					add("url", end, end+1+len(line))
+					end += 1 + len(line)
+					kind = "link.definition"
+				}
+			}
+			add(kind, i, end)
+			if end > shut+1 {
+				tails[shut+1] = end
+			}
+		}
+	}
+	return spans
+}
+
+// wordAt reports whether the character at i is a letter or a digit.
+func wordAt(s string, i int) bool {
+	if i < 0 || i >= len(s) {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(s[i:])
+	if i > 0 && !utf8.RuneStart(s[i]) {
+		r, _ = utf8.DecodeLastRuneInString(s[:i+1])
+	}
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// mathSpans is where a block as written has math: from a run of dollar
+// signs that no backslash escapes to the next run as long, outside code.
+func mathSpans(text string, code []nlp.Inline, table bool) []nlp.Inline {
+	if strings.Count(text, "$") < 2 {
+		return nil
+	}
+	var spans []nlp.Inline
+	n, next := len(text), 0
+	for i := 0; i < n; {
+		for next < len(code) && code[next].End <= i {
+			next++
+		}
+		if next < len(code) && code[next].Begin == i {
+			i = code[next].End
+			continue
+		}
+		switch text[i] {
+		case '\\':
+			i += 2
+			continue
+		case '$':
+		default:
+			i++
+			continue
+		}
+		open := i
+		for i < n && text[i] == '$' {
+			i++
+		}
+		run := i - open
+		for k := i; k < n; {
+			if table && (text[k] == '\n' || text[k] == '|' && text[k-1] != '\\') ||
+				text[k] == '\n' && k+1 < n && text[k+1] == '\n' {
+				// A cell or a paragraph ends what is open in it.
+				break
+			}
+			if text[k] != '$' {
+				k++
+				continue
+			}
+			shut := k
+			for k < n && text[k] == '$' {
+				k++
+			}
+			if k-shut == run {
+				spans = append(spans, nlp.Inline{Scope: "math", Begin: open, End: k})
+				i = k
+				break
+			}
+		}
+	}
+	return spans
+}
+
+// resolveLinks says of each link written by label whether the page defines
+// its label, and of each definition whether a link uses it:
+//
+//   - link.full, link.collapsed, link.shortcut: `.defined` or `.undefined`.
+//   - link.definition: `.used` or `.unused`, or `.duplicate` when an
+//     earlier one has its label.
+//
+// A label is matched as a reader's is: whatever its case, with any run of
+// space as one. A footnote's is not a link's, and is given neither.
+func resolveLinks(blocks []markupBlock, inline [][]nlp.Inline) {
+	label := func(kind, text string) string {
+		switch kind {
+		case "link.definition":
+			return linkLabel(text[:strings.Index(text, "]:")+1])
+		case "link.full":
+			return linkLabel(text[strings.LastIndexByte(text, '['):])
+		case "link.collapsed":
+			return linkLabel(text[:len(text)-2])
+		case "link.shortcut":
+			return linkLabel(text)
+		}
+		return ""
+	}
+	// A block inside another is read twice, so a definition is known by
+	// where it is: the first place a label is defined is its definition.
+	defined := map[string]int{}
+	used := map[string]bool{}
+	each := func(do func(in *nlp.Inline, name string, at int)) {
+		for i, spans := range inline {
+			for j := range spans {
+				in := &spans[j]
+				name := label(in.Scope, blocks[i].text[in.Begin:in.End])
+				if name != "" && !strings.HasPrefix(name, "^") {
+					do(in, name, blocks[i].offset+in.Begin)
+				}
+			}
+		}
+	}
+	each(func(in *nlp.Inline, name string, at int) {
+		if in.Scope != "link.definition" {
+			used[name] = true
+		} else if first, seen := defined[name]; !seen || at < first {
+			defined[name] = at
+		}
+	})
+	each(func(in *nlp.Inline, name string, at int) {
+		first, ok := defined[name]
+		switch {
+		case in.Scope != "link.definition" && ok:
+			in.Scope += ".defined"
+		case in.Scope != "link.definition":
+			in.Scope += ".undefined"
+		case at != first:
+			in.Scope += ".duplicate"
+		case used[name]:
+			in.Scope += ".used"
+		default:
+			in.Scope += ".unused"
+		}
+	})
+}
+
+// linkLabel is a label as it is matched, from `[label]` as written.
+func linkLabel(s string) string {
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "!"), "[")
+	s = strings.TrimSuffix(s, "]")
+	return strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(s, ">", " ")), " "))
+}
+
+// closingBracket is where the bracket that opens at i closes, with any
+// brackets inside it closed first, or -1.
+func closingBracket(text string, i int, past func(int) int) int {
+	depth := 0
+	for k := i; k < len(text); k++ {
+		if end := past(k); end > k {
+			k = end - 1
+			continue
+		}
+		switch text[k] {
+		case '\\':
+			k++
+		case '[':
+			depth++
+		case ']':
+			if depth--; depth == 0 {
+				return k
+			}
+		case '\n':
+			if k+1 < len(text) && text[k+1] == '\n' {
+				return -1
+			}
+		}
+	}
+	return -1
+}
+
+// linkTo is how much of s is where a link goes and its title, with the
+// space around them: an address in angle brackets, or one with no space in
+// it and its parentheses closed, and after it a title in quotes or
+// parentheses. What follows is the link's `)`, or it is not a link.
+func linkTo(s string) int {
+	n := len(s)
+	// space passes spaces and tabs, and one line ending.
+	space := func(i int) int {
+		lines := 0
+		for i < n && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n' && lines == 0) {
+			if s[i] == '\n' {
+				lines++
+			}
+			i++
+		}
+		return i
+	}
+
+	i := space(0)
+	if i < n && s[i] == '<' {
+		end := strings.IndexAny(s[i+1:], "<>\n")
+		if end < 0 || s[i+1+end] != '>' {
+			return i
+		}
+		i += end + 2
+	} else {
+		for depth := 0; i < n; i++ {
+			c := s[i]
+			if c == '\\' && i+1 < n { //nolint:gocritic // a switch would take the breaks
+				i++
+			} else if c == '(' {
+				depth++
+			} else if c == ')' {
+				if depth == 0 {
+					break
+				}
+				depth--
+			} else if c <= ' ' {
+				break
+			}
+		}
+	}
+
+	after := space(i)
+	if after > i && after < n {
+		shut := map[byte]byte{'"': '"', '\'': '\'', '(': ')'}[s[after]]
+		if end := strings.IndexByte(s[after+1:], shut); shut != 0 && end >= 0 {
+			return space(after + end + 2)
+		}
+	}
+	return after
+}

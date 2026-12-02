@@ -1,7 +1,7 @@
 default_language_version:
   python: python3.11
 
-exclude: ^(vendor/|skills/(arxiv|openalex|semantic-scholar|zotero(-merge-prep|-pdf-to-text|-version-upgrade)?|literature-review|paperseek|sd-[^/]+)/)
+exclude: ^(vendor/|skills/(?!(browser-use|cloud|open-source|qa|remote-browser|x402)/))
 
 repos:
   - repo: https://github.com/asottile/yesqa

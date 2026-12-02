@@ -115,23 +115,33 @@ build-backend = "hatchling.build"
 
 [tool.codespell]
 ignore-words-list = "bu,wit,dont,cant,wont,re-use,re-used,re-using,re-usable,thats,doesnt,doubleclick,finaly,finalY,iterm"
-skip = "*.json,./vendor/*,./skills/arxiv/*,./skills/openalex/*,./skills/semantic-scholar/*,./skills/zotero/*,./skills/zotero-merge-prep/*,./skills/zotero-pdf-to-text/*,./skills/zotero-version-upgrade/*,./skills/literature-review/*,./skills/paperseek/*,./skills/sd-*/*"
+skip = "*.json,./vendor/*,./skills/academic-*,./skills/arxiv/*,./skills/explain-*,./skills/explorable-*,./skills/literature-review/*,./skills/medical-*,./skills/openalex/*,./skills/paper*,./skills/pdf-to-markdown/*,./skills/peer-review/*,./skills/qinyan-*,./skills/research-*,./skills/review-*,./skills/scientific-*,./skills/sciwrite-*,./skills/sd-*,./skills/semantic-scholar/*,./skills/venue-templates/*,./skills/voice-builder/*,./skills/zotero*"
 
 [tool.ruff]
 line-length = 130
 fix = true
 extend-exclude = [
     "vendor",
+    "skills/academic-*",
     "skills/arxiv",
-    "skills/openalex",
-    "skills/semantic-scholar",
-    "skills/zotero",
-    "skills/zotero-merge-prep",
-    "skills/zotero-pdf-to-text",
-    "skills/zotero-version-upgrade",
+    "skills/explain-*",
+    "skills/explorable-*",
     "skills/literature-review",
-    "skills/paperseek",
+    "skills/medical-*",
+    "skills/openalex",
+    "skills/paper*",
+    "skills/pdf-to-markdown",
+    "skills/peer-review",
+    "skills/qinyan-*",
+    "skills/research-*",
+    "skills/review-*",
+    "skills/scientific-*",
+    "skills/sciwrite-*",
     "skills/sd-*",
+    "skills/semantic-scholar",
+    "skills/venue-templates",
+    "skills/voice-builder",
+    "skills/zotero*",
 ]
 
 [tool.ruff.lint]

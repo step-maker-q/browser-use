@@ -77,6 +77,110 @@
       "installed_agents": [
         "agents/sd-researcher.md"
       ]
+    },
+    {
+      "name": "scientific-writing-skills",
+      "upstream_url": "https://github.com/dvdsosa/scientific-writing-skills",
+      "commit": "2eb42c9afb4c9edd4ad5c3a4ae9351e139bae0a0",
+      "license": "MIT",
+      "vendor_path": "vendor/scientific-writing-skills",
+      "installed_skills": [
+        "skills/sciwrite-manuscript",
+        "skills/sciwrite-outreach",
+        "skills/sciwrite-process",
+        "skills/sciwrite-proposals",
+        "skills/sciwrite-prose",
+        "skills/sciwrite-publish"
+      ]
+    },
+    {
+      "name": "claude-skills",
+      "upstream_url": "https://github.com/Gavin-Tao/claude-skills",
+      "commit": "713310bff97dd1901126c2866f4dfa57e95cf08e",
+      "license": "Unspecified",
+      "vendor_path": "vendor/claude-skills",
+      "installed_skills": [
+        "skills/academic-paper-writing",
+        "skills/research-paper-writing",
+        "skills/review-response",
+        "skills/scientific-figure-making"
+      ]
+    },
+    {
+      "name": "AI-research-feedback",
+      "upstream_url": "https://github.com/claesbackman/AI-research-feedback",
+      "commit": "a64e0db1b794375299b4c38874c1c9f6369a48d7",
+      "license": "MIT",
+      "vendor_path": "vendor/AI-research-feedback",
+      "installed_skills": [
+        "skills/explain-diff",
+        "skills/explorable-beamer",
+        "skills/explorable-deck",
+        "skills/paper-version",
+        "skills/paper-website",
+        "skills/pdf-to-markdown",
+        "skills/review-grant",
+        "skills/review-pap",
+        "skills/review-paper",
+        "skills/review-paper-checks",
+        "skills/review-paper-code",
+        "skills/review-paper-light",
+        "skills/voice-builder"
+      ]
+    },
+    {
+      "name": "qinyan-academic-skills",
+      "upstream_url": "https://github.com/LeonChaoX/qinyan-academic-skills",
+      "commit": "df5a498a81e0f9c8f79d814446dcf9e9b8f68888",
+      "license": "MIT",
+      "vendor_path": "vendor/qinyan-academic-skills",
+      "installed_skills": [
+        "skills/medical-imaging-review",
+        "skills/paper-2-web",
+        "skills/peer-review",
+        "skills/qinyan-citation",
+        "skills/qinyan-nature-figures",
+        "skills/qinyan-nature-polishing",
+        "skills/qinyan-nature-review",
+        "skills/qinyan-nature-statistics",
+        "skills/qinyan-nature-writing",
+        "skills/qinyan-paper-analysis",
+        "skills/qinyan-paper-polish",
+        "skills/qinyan-paper-search",
+        "skills/qinyan-topic-analysis",
+        "skills/research-proposal",
+        "skills/scientific-writing",
+        "skills/venue-templates"
+      ],
+      "additional_catalog_root": "vendor/qinyan-academic-skills/skills"
+    },
+    {
+      "name": "awesome-scientific-writing",
+      "upstream_url": "https://github.com/writing-resources/awesome-scientific-writing",
+      "commit": "f4a041f9b029662debe237ba1098fe793070ccfe",
+      "license": "CC0-1.0",
+      "vendor_path": "vendor/awesome-scientific-writing",
+      "installed_skills": []
+    },
+    {
+      "name": "vale",
+      "upstream_url": "https://github.com/errata-ai/vale",
+      "commit": "fcadd0d654ccfdf744f9734802c5f7a60d4911b6",
+      "license": "MIT",
+      "vendor_path": "vendor/vale",
+      "installed_skills": [],
+      "cli_wrapper": "bin/vale",
+      "config_path": ".vale.ini",
+      "bundled_styles": {
+        "write-good": "4f4bd931d038a46c5e802adc9645721e7dbe098d",
+        "proselint": "da570fb97cce9208eb3ba996896ffa9a04444783",
+        "Readability": "eebeb390bc430f57f03c91443afe20cf6e9a1b39",
+        "alex": "f1598e788b79daf4a48faa95c4c4c5ed7bdbcc54"
+      },
+      "omitted_large_assets": [
+        "testdata",
+        "internal/spell/data/en_US-web.dic"
+      ]
     }
   ]
 }

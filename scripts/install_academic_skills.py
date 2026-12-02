@@ -3,14 +3,34 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import shutil
+import stat
 import subprocess
 import sys
+import tarfile
+import tempfile
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / 'vendor' / 'MANIFEST.json'
+QINYAN_SKILLS_ROOT = ROOT / 'vendor' / 'qinyan-academic-skills' / 'skills'
+
+VALE_NPM_PACKAGES = {
+	('linux', 'x86_64'): '@taskless/vale-linux-x64',
+	('linux', 'amd64'): '@taskless/vale-linux-x64',
+	('linux', 'aarch64'): '@taskless/vale-linux-arm64',
+	('linux', 'arm64'): '@taskless/vale-linux-arm64',
+	('darwin', 'arm64'): '@taskless/vale-darwin-arm64',
+	('darwin', 'aarch64'): '@taskless/vale-darwin-arm64',
+	('darwin', 'x86_64'): '@taskless/vale-darwin-x64',
+	('windows', 'amd64'): '@taskless/vale-win32-x64',
+	('windows', 'x86_64'): '@taskless/vale-win32-x64',
+	('windows', 'arm64'): '@taskless/vale-win32-arm64',
+}
 
 
 def _xdg_config_home() -> Path:
@@ -48,14 +68,31 @@ def load_manifest(manifest_path: Path = MANIFEST_PATH) -> dict[str, Any]:
 	return data
 
 
-def _collect_skill_paths(manifest: dict[str, Any]) -> list[Path]:
-	skills: list[Path] = []
+def _collect_skill_paths(
+	manifest: dict[str, Any],
+	qinyan_all: bool = False,
+	qinyan_category: str | None = None,
+	qinyan_skill: str | None = None,
+) -> list[Path]:
+	skills_by_name: dict[str, Path] = {}
 	for repo in manifest['repositories']:
 		for rel_skill in repo.get('installed_skills', []):
 			skill_dir = ROOT / rel_skill
 			assert (skill_dir / 'SKILL.md').is_file(), f'Missing SKILL.md in {skill_dir}'
-			skills.append(skill_dir)
-	assert skills, 'No academic skills discovered in manifest'
+			skills_by_name[skill_dir.name] = skill_dir
+
+	if (qinyan_all or qinyan_category or qinyan_skill) and QINYAN_SKILLS_ROOT.is_dir():
+		for cat_dir in sorted(p for p in QINYAN_SKILLS_ROOT.iterdir() if p.is_dir()):
+			if qinyan_category and not cat_dir.name.startswith(qinyan_category) and qinyan_category not in cat_dir.name:
+				continue
+			for s_dir in sorted(p for p in cat_dir.iterdir() if p.is_dir() and (p / 'SKILL.md').is_file()):
+				if qinyan_skill and s_dir.name != qinyan_skill:
+					continue
+				if s_dir.name not in skills_by_name:
+					skills_by_name[s_dir.name] = s_dir
+
+	skills = list(skills_by_name.values())
+	assert skills, 'No academic skills discovered'
 	return skills
 
 
@@ -91,9 +128,17 @@ def install_skills_and_agents(
 	target: str = 'claude',
 	custom_path: Path | None = None,
 	manifest_path: Path = MANIFEST_PATH,
+	qinyan_all: bool = False,
+	qinyan_category: str | None = None,
+	qinyan_skill: str | None = None,
 ) -> list[Path]:
 	manifest = load_manifest(manifest_path)
-	skill_sources = _collect_skill_paths(manifest)
+	skill_sources = _collect_skill_paths(
+		manifest,
+		qinyan_all=qinyan_all,
+		qinyan_category=qinyan_category,
+		qinyan_skill=qinyan_skill,
+	)
 	agent_sources = _collect_agent_paths(manifest)
 	installed_paths: list[Path] = []
 
@@ -117,6 +162,58 @@ def install_skills_and_agents(
 
 	assert installed_paths, 'Expected at least one installed path'
 	return installed_paths
+
+
+def install_vale_runtime(dest_dir: Path | None = None) -> int:
+	sys_name = platform.system().lower()
+	arch = platform.machine().lower()
+	pkg_name = VALE_NPM_PACKAGES.get((sys_name, arch))
+	if pkg_name is None:
+		_log_error(f'Unsupported OS/architecture for prebuilt Vale package: {sys_name}/{arch}')
+		return 1
+
+	exe_name = 'vale.exe' if sys_name == 'windows' else 'vale'
+	target_dir = (dest_dir or (Path.home() / '.local' / 'bin')).expanduser()
+	target_dir.mkdir(parents=True, exist_ok=True)
+	target_bin = target_dir / exe_name
+
+	encoded_pkg = urllib.parse.quote(pkg_name, safe='@')
+	meta_url = f'https://registry.npmjs.org/{encoded_pkg}'
+	with urllib.request.urlopen(meta_url, timeout=30) as resp:
+		meta = json.load(resp)
+
+	versions = sorted(meta.get('versions', {}).keys())
+	if not versions:
+		_log_error(f'No published versions found for {pkg_name}')
+		return 1
+
+	tarball_url = meta['versions'][versions[-1]]['dist']['tarball']
+	with tempfile.TemporaryDirectory() as tmp:
+		tmp_path = Path(tmp)
+		tgz_file = tmp_path / 'vale.tgz'
+		with urllib.request.urlopen(tarball_url, timeout=60) as resp:
+			tgz_file.write_bytes(resp.read())
+
+		with tarfile.open(tgz_file, 'r:gz') as tf:
+			member_name = f'package/{exe_name}'
+			extracted = tf.extractfile(member_name)
+			if extracted is None:
+				_log_error(f'Binary {member_name} missing in archive {tarball_url}')
+				return 1
+			target_bin.write_bytes(extracted.read())
+
+	mode = target_bin.stat().st_mode
+	target_bin.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+	_log_info(f'Installed Vale ({versions[-1]}) -> {target_bin}')
+
+	if dest_dir is None and sys_name != 'windows':
+		usr_local_bin = Path('/usr/local/bin/vale')
+		if usr_local_bin.parent.is_dir() and os.access(usr_local_bin.parent, os.W_OK):
+			shutil.copy2(target_bin, usr_local_bin)
+			usr_local_bin.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+			_log_info(f'Installed Vale system binary -> {usr_local_bin}')
+
+	return 0
 
 
 def _find_python_312() -> str | None:
@@ -164,7 +261,7 @@ def _print_catalog(manifest: dict[str, Any]) -> None:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-	parser = argparse.ArgumentParser(description='Install bundled academic research skills and repositories.')
+	parser = argparse.ArgumentParser(description='Install bundled academic research skills, repositories, and Vale.')
 	parser.add_argument(
 		'--target',
 		choices=sorted([*TARGET_SKILL_DIRS, 'all']),
@@ -173,6 +270,14 @@ def _build_parser() -> argparse.ArgumentParser:
 	)
 	parser.add_argument('--path', type=Path, help='Custom output skills directory.')
 	parser.add_argument('--list', action='store_true', help='List bundled repositories, skills, and agents.')
+	parser.add_argument(
+		'--qinyan-all', action='store_true', help='Also install all 187 domain skills from qinyan-academic-skills.'
+	)
+	parser.add_argument('--qinyan-category', help='Also install Qinyan skills matching a category prefix/name (e.g. "05").')
+	parser.add_argument('--qinyan-skill', help='Also install a specific named skill from qinyan-academic-skills.')
+	parser.add_argument('--install-vale', action='store_true', help='Install the Vale prose linter binary.')
+	parser.add_argument('--vale-only', action='store_true', help='Only install Vale without copying skills.')
+	parser.add_argument('--vale-dest', type=Path, help='Custom directory for the Vale binary.')
 	parser.add_argument(
 		'--install-paperseek',
 		action='store_true',
@@ -190,7 +295,19 @@ def main(argv: list[str] | None = None) -> int:
 		_print_catalog(manifest)
 		return 0
 
-	install_skills_and_agents(target=args.target, custom_path=args.path)
+	if not args.vale_only:
+		install_skills_and_agents(
+			target=args.target,
+			custom_path=args.path,
+			qinyan_all=args.qinyan_all,
+			qinyan_category=args.qinyan_category,
+			qinyan_skill=args.qinyan_skill,
+		)
+
+	if args.install_vale or args.vale_only:
+		rc = install_vale_runtime(dest_dir=args.vale_dest)
+		if rc != 0:
+			return rc
 
 	if args.install_paperseek:
 		return install_paperseek_runtime(venv_dir=args.paperseek_venv)

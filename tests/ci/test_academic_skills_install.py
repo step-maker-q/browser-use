@@ -19,6 +19,12 @@ EXPECTED_REPOS = {
 	'paperseek': 'https://github.com/paperseek/paperseek',
 	'awesome-academic-research': 'https://github.com/5ak3t/awesome-academic-research',
 	'sd-skills': 'https://github.com/cookjohn/sd-skills',
+	'scientific-writing-skills': 'https://github.com/dvdsosa/scientific-writing-skills',
+	'claude-skills': 'https://github.com/Gavin-Tao/claude-skills',
+	'AI-research-feedback': 'https://github.com/claesbackman/AI-research-feedback',
+	'qinyan-academic-skills': 'https://github.com/LeonChaoX/qinyan-academic-skills',
+	'awesome-scientific-writing': 'https://github.com/writing-resources/awesome-scientific-writing',
+	'vale': 'https://github.com/errata-ai/vale',
 }
 
 SKILL_CLI_SCRIPTS = (
@@ -30,6 +36,10 @@ SKILL_CLI_SCRIPTS = (
 	'skills/zotero-pdf-to-text/scripts/pdf_to_text.py',
 	'skills/zotero-version-upgrade/scripts/upgrade_version.py',
 	'skills/sd-export/scripts/push_to_zotero.py',
+	'skills/sciwrite-prose/scripts/extract_text.py',
+	'skills/sciwrite-prose/scripts/keyword_consistency.py',
+	'skills/sciwrite-prose/scripts/numeric_consistency.py',
+	'skills/sciwrite-prose/scripts/prose_audit.py',
 )
 
 
@@ -56,7 +66,34 @@ def test_academic_repositories_and_skills_present():
 			agent_md = ROOT / rel_agent
 			assert agent_md.is_file(), f'Missing {agent_md}'
 
-	assert total_skills == 17
+	assert total_skills == 56
+	assert (ROOT / '.vale.ini').is_file()
+	assert (ROOT / 'bin' / 'vale').is_file()
+	for style_name in ('write-good', 'proselint', 'Readability', 'alex'):
+		assert (ROOT / 'vendor' / 'vale' / 'styles' / style_name).is_dir()
+
+
+def test_no_git_lfs_pointer_files_committed():
+	"""Vendored snapshots must contain real file contents, not Git LFS pointers.
+
+	Upstream repositories that use Git LFS yield 131-byte pointer stubs when
+	cloned without git-lfs; pushing those to GitHub fails with GH008.
+	"""
+	lfs_header = b'version https://git-lfs.github.com/spec/v1'
+	pointers: list[str] = []
+	for base in (ROOT / 'skills', ROOT / 'vendor', ROOT / 'agents'):
+		if not base.is_dir():
+			continue
+		for path in base.rglob('*'):
+			if not path.is_file() or path.is_symlink():
+				continue
+			try:
+				with path.open('rb') as fh:
+					if fh.read(len(lfs_header)) == lfs_header:
+						pointers.append(str(path.relative_to(ROOT)))
+			except OSError:
+				continue
+	assert not pointers, f'Git LFS pointer files committed: {pointers}'
 
 
 def test_install_academic_skills_cli_installs_to_home(tmp_path: Path):
@@ -79,12 +116,19 @@ def test_install_academic_skills_cli_installs_to_home(tmp_path: Path):
 		assert repo_name in list_res.stdout
 
 	install_res = subprocess.run(
-		[sys.executable, str(ROOT / 'scripts' / 'install_academic_skills.py'), '--target', 'all'],
+		[
+			sys.executable,
+			str(ROOT / 'scripts' / 'install_academic_skills.py'),
+			'--target',
+			'all',
+			'--qinyan-skill',
+			'biopython',
+		],
 		cwd=ROOT,
 		env=env,
 		capture_output=True,
 		text=True,
-		timeout=30,
+		timeout=60,
 	)
 	assert install_res.returncode == 0, install_res.stderr
 
@@ -92,6 +136,11 @@ def test_install_academic_skills_cli_installs_to_home(tmp_path: Path):
 	assert (home / '.claude' / 'skills' / 'literature-review' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'skills' / 'paperseek' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'skills' / 'sd-search' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'sciwrite-prose' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'academic-paper-writing' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'review-paper' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'qinyan-nature-writing' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'biopython' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'agents' / 'sd-researcher.md').is_file()
 	assert (home / '.agents' / 'skills' / 'openalex' / 'SKILL.md').is_file()
 
@@ -150,7 +199,7 @@ def test_merge_prep_discovers_sibling_openalex_and_mcp_resolves_root_skills(tmp_
 	assert resolved == ROOT / 'skills' / 'zotero' / 'scripts' / 'zotero.py'
 
 
-def test_literature_review_search_databases_script(tmp_path: Path):
+def test_literature_review_and_sciwrite_prose_scripts(tmp_path: Path):
 	sample_json = tmp_path / 'sample_results.json'
 	sample_json.write_text(
 		json.dumps(
@@ -176,3 +225,19 @@ def test_literature_review_search_databases_script(tmp_path: Path):
 	)
 	assert res.returncode == 0, res.stderr
 	assert 'After deduplication: 1 results' in res.stdout
+
+	audit = subprocess.run(
+		[
+			sys.executable,
+			str(ROOT / 'skills' / 'sciwrite-prose' / 'scripts' / 'prose_audit.py'),
+			str(ROOT / 'vendor' / 'scientific-writing-skills' / 'examples' / 'cluttered-paragraph.md'),
+			'--json',
+		],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=15,
+	)
+	assert audit.returncode == 0, audit.stderr
+	payload = json.loads(audit.stdout)
+	assert isinstance(payload, dict)

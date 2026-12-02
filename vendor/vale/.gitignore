@@ -1,0 +1,55 @@
+# The binary, when built into the repo root rather than into bin/. Anchored,
+# so a future `vale/` package directory is not swept up with it.
+/vale
+
+# Folders
+docs/public*
+_obj
+_test
+vendor/bundle/
+builds
+bin
+tmp
+tags
+site
+target
+dist
+_vendor-*
+.zig-cache
+docs/public/
+fixtures/formats/Sphinx/_build/
+
+.vscode
+.idea
+.fleet
+
+*.sublime-workspace
+*.sublime-project
+
+.release-env
+
+.DS_Store
+
+# Files
+*.o
+*.a
+*.so
+*.exe
+*.prof
+*.swp
+*~
+.bundle
+.vagrant
+*.snap
+
+.github/styles/*
+!.github/styles/config/
+
+.github/styles/config/*
+!.github/styles/config/vocabularies/
+
+.github/styles/config/vocabularies/*
+!.github/styles/config/vocabularies/Vale
+
+# The npm packages npm/build.mjs writes.
+/npm/out/
