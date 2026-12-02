@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -141,6 +142,7 @@ def test_install_academic_skills_cli_installs_to_home(tmp_path: Path):
 	assert (home / '.claude' / 'skills' / 'review-paper' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'skills' / 'qinyan-nature-writing' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'skills' / 'biopython' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'avoid-ai-writing' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'agents' / 'sd-researcher.md').is_file()
 	assert (home / '.agents' / 'skills' / 'openalex' / 'SKILL.md').is_file()
 
@@ -241,3 +243,139 @@ def test_literature_review_and_sciwrite_prose_scripts(tmp_path: Path):
 	assert audit.returncode == 0, audit.stderr
 	payload = json.loads(audit.stdout)
 	assert isinstance(payload, dict)
+
+
+EXPECTED_AI_SIGNS_RULES = (
+	'AIVocabulary.yml',
+	'AIVocabulary2026.yml',
+	'ChatLeakage.yml',
+	'CopulaAvoidance.yml',
+	'CurlyQuotes.yml',
+	'EditSummaryTone.yml',
+	'EmojiHeadings.yml',
+	'EmojiLists.yml',
+	'HedgingDisclaimers.yml',
+	'NegativeParallelism.yml',
+	'NotabilityAndAttribution.yml',
+	'OutlineConclusions.yml',
+	'Placeholders.yml',
+	'PromotionalLanguage.yml',
+	'PufferyAndLegacy.yml',
+	'SentenceInitialChat.yml',
+	'SuperficialParticiple.yml',
+	'TitleCaseHeadings.yml',
+	'TitleRefersTo.yml',
+	'VagueAssociation.yml',
+	'WeaselAttribution.yml',
+)
+
+
+def _find_installed_vale_binary() -> Path | None:
+	repo_wrapper = (ROOT / 'bin' / 'vale').resolve()
+	candidates: list[Path] = []
+	which_vale = shutil.which('vale')
+	if which_vale:
+		candidates.append(Path(which_vale))
+	candidates.extend(
+		[
+			Path.home() / '.local' / 'bin' / 'vale',
+			Path('/usr/local/bin/vale'),
+		]
+	)
+	for candidate in candidates:
+		if candidate.is_file() and os.access(candidate, os.X_OK) and candidate.resolve() != repo_wrapper:
+			return candidate
+	return None
+
+
+def test_ai_signs_style_and_avoid_ai_writing_skill_configured():
+	ai_signs_dir = ROOT / 'styles' / 'AISigns'
+	assert ai_signs_dir.is_dir()
+	present_rules = sorted(p.name for p in ai_signs_dir.glob('*.yml'))
+	assert present_rules == sorted(EXPECTED_AI_SIGNS_RULES)
+
+	vale_ini = (ROOT / '.vale.ini').read_text(encoding='utf-8')
+	styles_lines = [line.strip() for line in vale_ini.splitlines() if line.strip().startswith('StylesPath')]
+	assert styles_lines == ['StylesPath = styles', 'StylesPath = vendor/vale/styles']
+	assert 'AISigns' in vale_ini
+
+	skill_md = ROOT / 'skills' / 'avoid-ai-writing' / 'SKILL.md'
+	assert skill_md.is_file()
+	skill_text = skill_md.read_text(encoding='utf-8')
+	assert 'name: avoid-ai-writing' in skill_text
+	assert 'AISigns' in skill_text
+
+	claude_md = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
+	agents_md = (ROOT / 'AGENTS.md').read_text(encoding='utf-8')
+	pre_commit = (ROOT / '.pre-commit-config.yaml').read_text(encoding='utf-8')
+	assert 'skills/avoid-ai-writing/SKILL.md' in claude_md
+	assert 'skills/avoid-ai-writing/SKILL.md' in agents_md
+	assert 'avoid-ai-writing' in pre_commit
+
+
+def test_vale_ai_signs_flags_tells_and_passes_clean_prose(tmp_path: Path):
+	vale_bin = _find_installed_vale_binary()
+	if vale_bin is None:
+		pytest.skip('Preinstalled vale binary not found on runner')
+
+	vale_ini = str(ROOT / '.vale.ini')
+
+	ai_sample = tmp_path / 'ai_sample.md'
+	ai_sample.write_text(
+		'# 🚀 Comprehensive Guide To Modern Systems\n\n'
+		'Certainly! I hope this helps and please verify facts before publishing.\n\n'
+		'"Browser Automation" refers to a workflow that serves as a cutting-edge bridge '
+		'in connection with external tools.\n\n'
+		'While specific details are limited in the provided sources, this architecture '
+		'is a testament to the rich tapestry of distributed engineering, highlighting '
+		'its enduring impact across the industry.\n\n'
+		'Additionally, public records identify the platform as notable through '
+		'independent coverage, and observers have cited its growth.\n\n'
+		'The design is not just fast, but also robust and \u201csmart\u201d in how it '
+		'aligns with user goals.\n\n'
+		'- ✅ Fast startup\n\n'
+		'In summary, despite these challenges, the copy was streamlined for clarity '
+		'with ?utm_source=chatgpt.com and INSERT_CITATION_HERE.\n',
+		encoding='utf-8',
+	)
+
+	ai_res = subprocess.run(
+		[str(vale_bin), f'--config={vale_ini}', str(ai_sample)],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=30,
+	)
+	assert ai_res.returncode == 1, (
+		f'Expected exit code 1 on error-level placeholder, got {ai_res.returncode}:\n{ai_res.stdout}\n{ai_res.stderr}'
+	)
+	for rule_stem in (p[:-4] for p in EXPECTED_AI_SIGNS_RULES):
+		assert f'AISigns.{rule_stem}' in ai_res.stdout, f'Missing alert for AISigns.{rule_stem} in:\n{ai_res.stdout}'
+
+	clean_sample = tmp_path / 'clean_sample.md'
+	clean_sample.write_text(
+		'# Browser session timeouts\n\n'
+		'The browser session opens a WebSocket connection to Chromium and waits thirty '
+		'seconds for the target page to answer. If the page does not answer in time, '
+		'the session closes the socket and raises a timeout error.\n\n'
+		'- Close idle tabs after each run\n'
+		'- Record HTTP status codes in the log\n',
+		encoding='utf-8',
+	)
+	clean_res = subprocess.run(
+		[str(vale_bin), f'--config={vale_ini}', str(clean_sample)],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=30,
+	)
+	assert 'AISigns.' not in clean_res.stdout, f'Unexpected AISigns alert on clean prose:\n{clean_res.stdout}'
+
+	skill_res = subprocess.run(
+		[str(vale_bin), f'--config={vale_ini}', str(ROOT / 'skills' / 'avoid-ai-writing' / 'SKILL.md')],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=30,
+	)
+	assert 'AISigns.' not in skill_res.stdout, f'Unexpected AISigns alert on SKILL.md:\n{skill_res.stdout}'

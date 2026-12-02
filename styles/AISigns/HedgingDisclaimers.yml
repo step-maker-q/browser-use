@@ -1,0 +1,29 @@
+extends: existence
+message: "Avoid AI source-availability hedging or didactic throat-clearing '%s'; state verified facts directly."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: warning
+ignorecase: true
+tokens:
+  - while specific details are limited
+  - while specific details are scarce
+  - specific details remain limited
+  - not widely available
+  - not widely documented
+  - not widely disclosed
+  - not publicly documented
+  - in the provided sources
+  - in the available sources
+  - in the provided search results
+  - in the available search results
+  - based on available information
+  - based on the provided information
+  - does not by itself establish
+  - should be treated as potentially
+  - should be presented as a claim rather than
+  - it is important to note that
+  - it's important to note that
+  - it is worth noting that
+  - it's worth noting that
+  - it is crucial to differentiate
+  - it is important to remember that
+  - it's important to remember that

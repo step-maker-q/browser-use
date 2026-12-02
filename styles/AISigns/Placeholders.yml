@@ -1,0 +1,7 @@
+extends: existence
+message: "Remove AI placeholder, citation bug, tracking parameter, or draft/template artifact '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: error
+scope: raw
+raw:
+  - 'INSERT_[A-Z0-9_]+|\[INSERT [^\]]+\]|\b\d{4}-XX-XX\b|contentReference\[oaicite[^\]]*\]|\boai_citation\b|\bturn\d+(?:search|view|news|image)\d+\b|\[\[\[https?://|:::writing\{|\[cite:\s*\d+(?:,\s*\d+)*\]|\[cite_(?:start|end)\]|ppl-ai-file-upload|attached_file:|grok_card|utm_source=(?:chatgpt\.com|openai|copilot\.com|perplexity|claude\.ai)|referrer=grok\.com|(?i)\bas an AI language model\b|(?i)\bas a large language model\b|(?i)\bas of my last knowledge update\b|(?i)<!--\s*(?:WIKIPEDIA DRAFT|SUBMISSION NOTES)|\{\{(?:DEFAULTSORT|AfC submission|afc comment)|\[\[(?:Category|File|Image|Wikipedia|WP):'

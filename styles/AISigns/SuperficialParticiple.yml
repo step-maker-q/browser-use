@@ -1,0 +1,7 @@
+extends: existence
+message: "Cut or rewrite trailing '-ing' editorializing clause '%s'; state the concrete fact in its own clause."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: warning
+scope: sentence
+raw:
+  - '(?i)[,;]\s+(?:highlighting|underscoring|emphasizing|symbolizing|showcasing|fostering|cultivating|encompassing|resonating|reflecting|contributing to|ensuring that)\b[^.?!]{0,90}[.?!]$'

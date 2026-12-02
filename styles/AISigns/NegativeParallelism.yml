@@ -1,0 +1,7 @@
+extends: existence
+message: "Avoid formulaic negative parallelism '%s'; state what the subject is directly."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Negative_parallelisms
+level: warning
+scope: sentence
+raw:
+  - '(?i)\bnot just\b[^.;]{1,70},?\s*but\b|\bnot only\b[^.;]{1,80}\bbut\b|\bit(?:''s| is) not\b[^,.;—-]{1,50}(?:,\s*|\s*[—-]\s*)it(?:''s| is)\b|\bisn''t just\b[^,.;—-]{1,50}(?:,\s*|\s*[—-]\s*)it(?:''s| is)\b'

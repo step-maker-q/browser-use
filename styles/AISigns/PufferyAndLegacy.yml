@@ -1,0 +1,38 @@
+extends: existence
+message: "Cut AI significance/legacy puffery '%s'; give concrete evidence instead."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: warning
+ignorecase: true
+tokens:
+  - is a testament to
+  - stands as a testament
+  - serves as a testament
+  - enduring testament
+  - serves as a reminder
+  - plays a crucial role
+  - play a crucial role
+  - played a crucial role
+  - plays a pivotal role
+  - play a pivotal role
+  - played a pivotal role
+  - plays a vital role
+  - played a vital role
+  - underscores its importance
+  - underscores the importance
+  - highlights its significance
+  - highlights the significance
+  - reflects broader trends
+  - symbolizing its ongoing
+  - symbolizing its enduring
+  - symbolizing its lasting
+  - setting the stage for
+  - marks a shift
+  - represents a shift
+  - key turning point
+  - evolving landscape
+  - rich tapestry
+  - indelible mark
+  - deeply rooted in
+  - forms part of the wider
+  - this distinction matters because
+  - distinction is important because

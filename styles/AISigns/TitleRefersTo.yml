@@ -1,0 +1,7 @@
+extends: existence
+message: "Define the subject directly with 'is' or 'are' rather than '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Avoidance_of_basic_copulatives_(%22is%22/%22are%22_phrases)
+level: warning
+scope: sentence
+raw:
+  - '(?i)^(?:["''*`_]{0,2}[A-Z][A-Za-z0-9 -]{1,50}["''*`_]{0,2}\s+)refers to\b'

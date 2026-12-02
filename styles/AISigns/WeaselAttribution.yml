@@ -1,0 +1,16 @@
+extends: existence
+message: "Replace vague plural attribution '%s' with a named source or concrete evidence."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: warning
+ignorecase: true
+tokens:
+  - observers have cited
+  - observers have noted
+  - experts argue
+  - many experts argue
+  - some critics argue
+  - critics have argued
+  - industry reports suggest
+  - industry reports indicate
+  - several publications have noted
+  - several sources note

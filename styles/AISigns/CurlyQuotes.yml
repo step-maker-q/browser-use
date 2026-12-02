@@ -1,0 +1,6 @@
+extends: existence
+message: "Use straight ASCII quotes or apostrophes instead of curly punctuation '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Style
+level: suggestion
+raw:
+  - '[\x{201C}\x{201D}\x{2018}\x{2019}]'

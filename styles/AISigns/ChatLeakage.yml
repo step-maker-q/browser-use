@@ -1,0 +1,23 @@
+extends: existence
+message: "Remove chatbot correspondence or user-directed meta-commentary '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Collaborative_communication
+level: warning
+ignorecase: true
+tokens:
+  - I hope this helps
+  - you're absolutely right
+  - you are absolutely right
+  - would you like me to
+  - is there anything else you would like
+  - let me know if you'd like
+  - let me know if you would like
+  - more detailed breakdown
+  - a Wikipedia-style article
+  - delete this section before submission
+  - final important tip
+  - here's a template for your
+  - here is a template for your
+  - in this section, we will discuss
+  - ensure that the content is presented in a neutral tone
+  - adheres to Wikipedia's guidelines
+  - (?:check|verify|confirm)\b[^.?!]{0,40}\bbefore (?:publishing|publication|submitting)

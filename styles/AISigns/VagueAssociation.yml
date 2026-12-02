@@ -1,0 +1,11 @@
+extends: existence
+message: "Replace vague association '%s' with the exact relationship."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: suggestion
+ignorecase: true
+tokens:
+  - in connection with
+  - in connection to
+  - connected with
+  - in association with
+  - associated with

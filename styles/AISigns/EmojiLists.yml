@@ -1,0 +1,7 @@
+extends: existence
+message: "Remove decorative emoji '%s' from list items."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Style
+level: warning
+scope: list
+raw:
+  - '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}]'

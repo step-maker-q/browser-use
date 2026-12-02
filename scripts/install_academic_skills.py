@@ -81,6 +81,10 @@ def _collect_skill_paths(
 			assert (skill_dir / 'SKILL.md').is_file(), f'Missing SKILL.md in {skill_dir}'
 			skills_by_name[skill_dir.name] = skill_dir
 
+	local_writing_skill = ROOT / 'skills' / 'avoid-ai-writing'
+	if (local_writing_skill / 'SKILL.md').is_file():
+		skills_by_name[local_writing_skill.name] = local_writing_skill
+
 	if (qinyan_all or qinyan_category or qinyan_skill) and QINYAN_SKILLS_ROOT.is_dir():
 		for cat_dir in sorted(p for p in QINYAN_SKILLS_ROOT.iterdir() if p.is_dir()):
 			if qinyan_category and not cat_dir.name.startswith(qinyan_category) and qinyan_category not in cat_dir.name:

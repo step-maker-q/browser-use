@@ -1,0 +1,20 @@
+extends: existence
+message: "Avoid brochure/promotional cliché '%s'; describe specific, verifiable attributes."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: suggestion
+ignorecase: true
+tokens:
+  - nestled in
+  - in the heart of
+  - breathtaking
+  - stunning natural
+  - bustling
+  - rich cultural heritage
+  - beacon of
+  - groundbreaking
+  - cutting-edge
+  - game-changer
+  - game-changing
+  - seamlessly
+  - world-class
+  - renowned for its

@@ -1,0 +1,31 @@
+extends: existence
+message: "Prefer a plain copula ('is', 'are', 'has') instead of '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Avoidance_of_basic_copulatives_(%22is%22/%22are%22_phrases)
+level: suggestion
+ignorecase: true
+tokens:
+  - serves as a
+  - serves as an
+  - serves as the
+  - serve as a
+  - stands as a
+  - stands as an
+  - stands as the
+  - functions as a
+  - functions as an
+  - operates as a
+  - operates as an
+  - marks a
+  - marks an
+  - marks the
+  - represents a
+  - represents an
+  - boasts a
+  - boasts an
+  - features a
+  - features an
+  - maintains a
+  - maintains an
+  - offers a
+  - offers an
+  - holds the distinction of being

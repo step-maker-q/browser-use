@@ -1,0 +1,24 @@
+extends: existence
+message: "Avoid canned AI notability, media-coverage, or primary-source attribution phrasing '%s'; name the specific source or fact."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: warning
+ignorecase: true
+tokens:
+  - independent coverage
+  - local media outlets
+  - regional media outlets
+  - national media outlets
+  - international media outlets
+  - trade publications
+  - maintains an active digital presence
+  - maintains a strong digital presence
+  - active social media presence
+  - strong online presence
+  - professional profile lists
+  - public records identify
+  - official listings describe
+  - filings identify
+  - was identified by primary sources as
+  - shaped conversations about
+  - shaped discussions about
+  - shaped public debate about

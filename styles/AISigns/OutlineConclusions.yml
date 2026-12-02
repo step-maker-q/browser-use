@@ -1,0 +1,7 @@
+extends: existence
+message: "Avoid formulaic AI conclusion or outline phrasing '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Section_summaries
+level: warning
+scope: sentence
+raw:
+  - '(?i)^(?:in summary|in conclusion)\b|(?i)\b(?:despite these challenges|faces several challenges|challenges and legacy|challenges and future outlook|future outlook)\b'

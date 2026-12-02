@@ -1,0 +1,15 @@
+extends: existence
+message: "Avoid canned AI compliance or editorial-assurance phrasing '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: suggestion
+ignorecase: true
+tokens:
+  - ensured that the content adheres
+  - in compliance with guidelines
+  - encyclopedic tone
+  - neutral and encyclopedic
+  - streamlined for clarity
+  - improved clarity and flow
+  - enhanced readability and flow
+  - carefully reviewed the sources
+  - if there are specific issues, please point them out

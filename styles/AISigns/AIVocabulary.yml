@@ -1,0 +1,40 @@
+extends: existence
+message: "'%s' is disproportionately overused in LLM prose; prefer a plain, specific word."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: warning
+ignorecase: true
+tokens:
+  - delve
+  - delves
+  - delved
+  - delving
+  - tapestry
+  - tapestries
+  - testament
+  - underscores
+  - underscored
+  - underscoring
+  - interplay
+  - intricate
+  - intricacies
+  - meticulous
+  - meticulously
+  - pivotal
+  - bolstered
+  - bolstering
+  - garner
+  - garners
+  - garnered
+  - garnering
+  - vibrant
+  - showcases
+  - showcased
+  - showcasing
+  - fostering
+  - enduring
+  - boasts
+  - deep dive
+  - multifaceted
+  - valuable insights
+  - resonate with
+  - resonates with

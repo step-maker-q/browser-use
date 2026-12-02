@@ -1,0 +1,7 @@
+extends: existence
+message: "Avoid chatbot-style sentence opener '%s'."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Collaborative_communication
+level: warning
+scope: sentence
+raw:
+  - '(?i)^(?:certainly|of course|great question|happy to help)!|(?i)^additionally\b'

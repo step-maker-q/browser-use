@@ -1,0 +1,39 @@
+extends: existence
+message: "'%s' is common in post-2024 LLM output; check whether a simpler or more concrete word fits."
+link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+level: suggestion
+ignorecase: true
+tokens:
+  - align with
+  - aligns with
+  - aligned with
+  - crucial
+  - emphasizing
+  - enhance
+  - enhances
+  - enhanced
+  - enhancing
+  - foster
+  - fosters
+  - fostered
+  - highlight
+  - highlights
+  - highlighted
+  - highlighting
+  - landscape
+  - leverage
+  - leverages
+  - leveraged
+  - leveraging
+  - prioritize
+  - prioritizes
+  - prioritized
+  - prioritizing
+  - robust
+  - showcase
+  - valuable
+  - dependable
+  - quietly
+  - universally
+  - echoed
+  - correlates with
