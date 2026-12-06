@@ -53,7 +53,12 @@ Use `--strict` on `rhythm_audit.py` (or `--json` for structured output) when
 gating a prose draft. Read `references/sources-and-detectors.md` for the
 empirical papers behind each threshold and how to combine this skill with
 `voice-builder`, `sciwrite-prose`, `humanizer`, `stop-slop`, `unslop`, and
-`sepia`.
+`sepia`. When drafting or revising academic abstracts, literature reviews,
+scoping surveys, or empirical research prose, load
+`references/empirical-review-voice.md` (also mirrored for `unslop` at
+`skills/unslop/references/style-profile.md`) and follow its 6-move IMRaD
+cadence, zero-em-dash / no-serial-comma punctuation, zero `-ing` tails, and
+exact numeric reporting unless the user specifies another voice.
 
 Severity levels in `styles/AISigns/`:
 

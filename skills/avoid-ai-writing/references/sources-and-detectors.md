@@ -92,7 +92,7 @@ All of the following MIT-licensed open-source skills are vendored under
 | `avoid-ai-writing` | Native to this repo (`styles/AISigns/` + `scripts/rhythm_audit.py`) | Automated Vale linting (`21` rules) + statistical burstiness/layout/homoglyph auditing |
 | `humanizer` | `blader/humanizer` (`vendor/humanizer`) | Fast pass stripping 20+ classic chatbot rhetoric patterns while preserving meaning |
 | `stop-slop` | `hardikpandya/stop-slop` (`vendor/stop-slop`) | Tight phrase/structure cleanup (`references/phrases.md`, `references/structures.md`) |
-| `unslop` | `asavvin-pixel/unslop` (`vendor/unslop`) | Three-layer typography, rhetoric, and epistemic check + `references/prose-benchmarks.md` |
+| `unslop` | `asavvin-pixel/unslop` (`vendor/unslop`) | Three-layer typography, rhetoric, and epistemic check + `references/prose-benchmarks.md` + calibrated `references/style-profile.md` |
 | `sepia` (`+ write/review/refactor/recreate`) | `Nanako0129/sepia` (`vendor/sepia`) | Domain-routed de-AI passes (tech articles, release notes, PR replies, journalism) + measured detector/rhythm research in `vendor/sepia/research/` |
-| `voice-builder` | `claesbackman/AI-research-feedback` (`vendor/AI-research-feedback`) | Extracting a grounded `voice.md` style profile from 3-5 of the author's own pre-2023 papers |
+| `voice-builder` | `claesbackman/AI-research-feedback` (`vendor/AI-research-feedback`) | Extracting a grounded `voice.md` style profile (default academic voice installed at `skills/avoid-ai-writing/references/empirical-review-voice.md`) |
 | `sciwrite-prose` | `dvdsosa/scientific-writing-skills` (`vendor/scientific-writing-skills`) | Sentence/paragraph scientific editing + `prose_audit.py`, `numeric_consistency.py`, `keyword_consistency.py` |

@@ -314,6 +314,12 @@ def test_ai_signs_style_and_avoid_ai_writing_skill_configured():
 	skill_text = skill_md.read_text(encoding='utf-8')
 	assert 'name: avoid-ai-writing' in skill_text
 	assert 'AISigns' in skill_text
+	assert 'empirical-review-voice.md' in skill_text
+
+	voice_md = ROOT / 'skills' / 'avoid-ai-writing' / 'references' / 'empirical-review-voice.md'
+	unslop_profile = ROOT / 'skills' / 'unslop' / 'references' / 'style-profile.md'
+	assert voice_md.is_file()
+	assert unslop_profile.is_file()
 
 	claude_md = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
 	agents_md = (ROOT / 'AGENTS.md').read_text(encoding='utf-8')
@@ -395,13 +401,14 @@ def test_vale_ai_signs_flags_tells_and_passes_clean_prose(tmp_path: Path):
 			str(vale_bin),
 			f'--config={vale_ini}',
 			str(ROOT / 'skills' / 'avoid-ai-writing' / 'references' / 'sources-and-detectors.md'),
+			str(ROOT / 'skills' / 'avoid-ai-writing' / 'references' / 'empirical-review-voice.md'),
 		],
 		cwd=ROOT,
 		capture_output=True,
 		text=True,
 		timeout=30,
 	)
-	assert 'AISigns.' not in ref_res.stdout, f'Unexpected AISigns alert on sources-and-detectors.md:\n{ref_res.stdout}'
+	assert 'AISigns.' not in ref_res.stdout, f'Unexpected AISigns alert on reference docs:\n{ref_res.stdout}'
 
 
 def test_rhythm_audit_flags_monotony_listicles_and_homoglyphs(tmp_path: Path):
