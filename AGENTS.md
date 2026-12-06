@@ -18,7 +18,7 @@ uv sync
 
 - Use descriptive names and docstrings for each action.
 
-- Prose & documentation style: Follow `skills/avoid-ai-writing/SKILL.md` when writing or editing docs, PR descriptions, commit messages, or reports, and run `./bin/vale <path>` to check against `styles/AISigns/`.
+- Prose & documentation style: Follow `skills/avoid-ai-writing/SKILL.md` when writing or editing docs, PR descriptions, commit messages, or reports, and run `./bin/vale <path>` plus `python3 skills/avoid-ai-writing/scripts/rhythm_audit.py <path>` to check against `styles/AISigns/` and statistical burstiness/layout rules.
 
 - Prefer returning `ActionResult` with structured content to help the agent reason better.
 

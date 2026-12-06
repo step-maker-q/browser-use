@@ -115,7 +115,7 @@ build-backend = "hatchling.build"
 
 [tool.codespell]
 ignore-words-list = "bu,wit,dont,cant,wont,re-use,re-used,re-using,re-usable,thats,doesnt,doubleclick,finaly,finalY,iterm"
-skip = "*.json,./vendor/*,./skills/academic-*,./skills/arxiv/*,./skills/explain-*,./skills/explorable-*,./skills/literature-review/*,./skills/medical-*,./skills/openalex/*,./skills/paper*,./skills/pdf-to-markdown/*,./skills/peer-review/*,./skills/qinyan-*,./skills/research-*,./skills/review-*,./skills/scientific-*,./skills/sciwrite-*,./skills/sd-*,./skills/semantic-scholar/*,./skills/venue-templates/*,./skills/voice-builder/*,./skills/zotero*"
+skip = "*.json,./vendor/*,./skills/academic-*,./skills/arxiv/*,./skills/explain-*,./skills/explorable-*,./skills/humanizer/*,./skills/literature-review/*,./skills/medical-*,./skills/openalex/*,./skills/paper*,./skills/pdf-to-markdown/*,./skills/peer-review/*,./skills/qinyan-*,./skills/research-*,./skills/review-*,./skills/scientific-*,./skills/sciwrite-*,./skills/sd-*,./skills/semantic-scholar/*,./skills/sepia*,./skills/stop-slop/*,./skills/unslop/*,./skills/venue-templates/*,./skills/voice-builder/*,./skills/zotero*"
 
 [tool.ruff]
 line-length = 130
@@ -126,6 +126,7 @@ extend-exclude = [
     "skills/arxiv",
     "skills/explain-*",
     "skills/explorable-*",
+    "skills/humanizer",
     "skills/literature-review",
     "skills/medical-*",
     "skills/openalex",
@@ -139,6 +140,9 @@ extend-exclude = [
     "skills/sciwrite-*",
     "skills/sd-*",
     "skills/semantic-scholar",
+    "skills/sepia*",
+    "skills/stop-slop",
+    "skills/unslop",
     "skills/venue-templates",
     "skills/voice-builder",
     "skills/zotero*",

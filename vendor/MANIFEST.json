@@ -181,6 +181,51 @@
         "testdata",
         "internal/spell/data/en_US-web.dic"
       ]
+    },
+    {
+      "name": "humanizer",
+      "upstream_url": "https://github.com/blader/humanizer",
+      "commit": "a32f24407364c74c812b43c15926d638bee1e072",
+      "license": "MIT",
+      "vendor_path": "vendor/humanizer",
+      "installed_skills": [
+        "skills/humanizer"
+      ]
+    },
+    {
+      "name": "stop-slop",
+      "upstream_url": "https://github.com/hardikpandya/stop-slop",
+      "commit": "8da1f030185bdfe8471220585162991eaeb970e9",
+      "license": "MIT",
+      "vendor_path": "vendor/stop-slop",
+      "installed_skills": [
+        "skills/stop-slop"
+      ]
+    },
+    {
+      "name": "sepia",
+      "upstream_url": "https://github.com/Nanako0129/sepia",
+      "commit": "c2d7c3d47bd5e4ab6bde0bcf78edd8a02526ef37",
+      "license": "MIT",
+      "vendor_path": "vendor/sepia",
+      "installed_skills": [
+        "skills/sepia",
+        "skills/sepia-hemingway",
+        "skills/sepia-recreate",
+        "skills/sepia-refactor",
+        "skills/sepia-review",
+        "skills/sepia-write"
+      ]
+    },
+    {
+      "name": "unslop",
+      "upstream_url": "https://github.com/asavvin-pixel/unslop",
+      "commit": "5e6bac5891a214d3acdfaa296e4c7a5c73ab801e",
+      "license": "MIT",
+      "vendor_path": "vendor/unslop",
+      "installed_skills": [
+        "skills/unslop"
+      ]
     }
   ]
 }

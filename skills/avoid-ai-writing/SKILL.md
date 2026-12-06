@@ -37,14 +37,23 @@ or unverified citations in place:
 
 ---
 
-## Running the `AISigns` linter in this repo
+## Running the `AISigns` linter and rhythm audit in this repo
 
 `.vale.ini` enables `AISigns` (from `styles/AISigns/`) alongside `Vale`,
-`write-good`, `proselint`, `Readability`, and `alex`:
+`write-good`, `proselint`, `Readability`, and `alex`, while
+`scripts/rhythm_audit.py` measures the statistical and layout patterns that
+classifiers like ZeroGPT, GPTZero, and Pangram score:
 
 ```bash
 ./bin/vale path/to/file.md
+python3 skills/avoid-ai-writing/scripts/rhythm_audit.py path/to/file.md
 ```
+
+Use `--strict` on `rhythm_audit.py` (or `--json` for structured output) when
+gating a prose draft. Read `references/sources-and-detectors.md` for the
+empirical papers behind each threshold and how to combine this skill with
+`voice-builder`, `sciwrite-prose`, `humanizer`, `stop-slop`, `unslop`, and
+`sepia`.
 
 Severity levels in `styles/AISigns/`:
 
@@ -212,14 +221,29 @@ Avoid clerk-like assurance language (`ensured that the content adheres`,
 `carefully reviewed the sources`, `If there are specific issues, please point them out`).
 State what changed, which files or behaviors moved, and how it was tested.
 
-### Positive habits of human technical writing
+### Positive habits of human technical writing (and breaking flat AI rhythm)
 
-Empirical comparisons show human-written reference prose uses:
+Statistical detectors still flag drafts with zero banned words when every
+sentence sits in a uniform 16-to-24-word groove or when ideas are stacked as
+`- **Bold label**: ...` bullets. Empirical comparisons show human-written
+reference prose uses:
 
-- Simple `is`/`has` clauses (`there is a`, `it has a`).
-- Plain verbs (`wrote`, `moved`, `used`, `tried`) over formal substitutes.
-- Concrete qualifiers and superlatives when earned (`is the only`, `was the first`,
-  `tends to`), plus varied sentence lengths rather than uniform 12-word rhythms.
+- **Genuine sentence-length variance (`CV >= 0.35`):** mix short 4-to-10-word
+  declarative sentences (`>= 8%` of sentences) with longer 32+ word technical
+  clauses; never let four consecutive sentences stay within a 6-word band.
+- **Connected paragraphs instead of assistant listicles:** write full paragraphs
+  in essays, papers, and explanations; reserve bullet lists for true inventories
+  or CLI flags, and drop horizontal `---` section dividers in prose.
+- **Simple `is`/`has` clauses and plain verbs:** `there is a`, `it has a`, and
+  direct verbs (`wrote`, `moved`, `used`, `tried`) over formal substitutes, plus
+  finite clauses instead of comma-led `-ing` tails.
+- **The deletion test on AI edits:** AI copyediting dilutes content-word density
+  with transition glue. Cross out every word added during an edit—if the
+  sentence still holds its meaning, delete the added word.
+- **Author voice calibration (`voice-builder` / `unslop`):** extract a
+  `voice.md` profile from 3-5 pre-2023 samples by the author before drafting.
+- **Zero character spoofing:** never insert zero-width spaces or Cyrillic/Greek
+  homoglyphs to game detectors (`rhythm_audit.py` treats them as hard errors).
 
 ### Do not treat weak or historical signals as proof on their own
 

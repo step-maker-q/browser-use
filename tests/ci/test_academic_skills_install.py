@@ -26,6 +26,10 @@ EXPECTED_REPOS = {
 	'qinyan-academic-skills': 'https://github.com/LeonChaoX/qinyan-academic-skills',
 	'awesome-scientific-writing': 'https://github.com/writing-resources/awesome-scientific-writing',
 	'vale': 'https://github.com/errata-ai/vale',
+	'humanizer': 'https://github.com/blader/humanizer',
+	'stop-slop': 'https://github.com/hardikpandya/stop-slop',
+	'sepia': 'https://github.com/Nanako0129/sepia',
+	'unslop': 'https://github.com/asavvin-pixel/unslop',
 }
 
 SKILL_CLI_SCRIPTS = (
@@ -41,6 +45,7 @@ SKILL_CLI_SCRIPTS = (
 	'skills/sciwrite-prose/scripts/keyword_consistency.py',
 	'skills/sciwrite-prose/scripts/numeric_consistency.py',
 	'skills/sciwrite-prose/scripts/prose_audit.py',
+	'skills/avoid-ai-writing/scripts/rhythm_audit.py',
 )
 
 
@@ -67,7 +72,7 @@ def test_academic_repositories_and_skills_present():
 			agent_md = ROOT / rel_agent
 			assert agent_md.is_file(), f'Missing {agent_md}'
 
-	assert total_skills == 56
+	assert total_skills == 65
 	assert (ROOT / '.vale.ini').is_file()
 	assert (ROOT / 'bin' / 'vale').is_file()
 	for style_name in ('write-good', 'proselint', 'Readability', 'alex'):
@@ -143,6 +148,11 @@ def test_install_academic_skills_cli_installs_to_home(tmp_path: Path):
 	assert (home / '.claude' / 'skills' / 'qinyan-nature-writing' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'skills' / 'biopython' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'skills' / 'avoid-ai-writing' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'humanizer' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'stop-slop' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'unslop' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'sepia' / 'SKILL.md').is_file()
+	assert (home / '.claude' / 'skills' / 'sepia-refactor' / 'SKILL.md').is_file()
 	assert (home / '.claude' / 'agents' / 'sd-researcher.md').is_file()
 	assert (home / '.agents' / 'skills' / 'openalex' / 'SKILL.md').is_file()
 
@@ -379,3 +389,83 @@ def test_vale_ai_signs_flags_tells_and_passes_clean_prose(tmp_path: Path):
 		timeout=30,
 	)
 	assert 'AISigns.' not in skill_res.stdout, f'Unexpected AISigns alert on SKILL.md:\n{skill_res.stdout}'
+
+	ref_res = subprocess.run(
+		[
+			str(vale_bin),
+			f'--config={vale_ini}',
+			str(ROOT / 'skills' / 'avoid-ai-writing' / 'references' / 'sources-and-detectors.md'),
+		],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=30,
+	)
+	assert 'AISigns.' not in ref_res.stdout, f'Unexpected AISigns alert on sources-and-detectors.md:\n{ref_res.stdout}'
+
+
+def test_rhythm_audit_flags_monotony_listicles_and_homoglyphs(tmp_path: Path):
+	rhythm_script = ROOT / 'skills' / 'avoid-ai-writing' / 'scripts' / 'rhythm_audit.py'
+	assert rhythm_script.is_file()
+
+	flat_ai = tmp_path / 'flat_ai.md'
+	flat_ai.write_text(
+		'The browser worker opens a local socket and initializes every page context.\n\n'
+		'The session router checks the active tab and records every network event.\n\n'
+		'The timeout handler watches the target frame and closes every stalled request.\n\n'
+		'The retry manager resets the broken client and restores every queued command.\n\n'
+		'The logging module formats the final status and writes every trace entry.\n\n'
+		'The cleanup routine stops the daemon process and removes every temp folder.\n\n'
+		'- **Fast execution**: Runs every step in sequence.\n'
+		'- **Clean logs**: Writes structured output lines.\n'
+		'- **Safe retries**: Recovers after socket drops.\n'
+		'- **Clear config**: Loads defaults from disk.\n',
+		encoding='utf-8',
+	)
+	flat_res = subprocess.run(
+		[sys.executable, str(rhythm_script), str(flat_ai), '--json', '--strict'],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=15,
+	)
+	assert flat_res.returncode == 1
+	flat_payload = json.loads(flat_res.stdout)
+	codes = {a['code'] for a in flat_payload['alerts']}
+	assert 'low_burstiness' in codes
+	assert 'monotonous_sentence_run' in codes
+	assert 'bold_label_listicle' in codes
+
+	spoofed = tmp_path / 'spoofed.md'
+	spoofed.write_text('Plain sentence with Cyrilli\u0441 homoglyph and\u200bzero-width space.\n', encoding='utf-8')
+	spoof_res = subprocess.run(
+		[sys.executable, str(rhythm_script), str(spoofed), '--json'],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=15,
+	)
+	assert spoof_res.returncode == 1
+	spoof_payload = json.loads(spoof_res.stdout)
+	assert any(a['code'] == 'character_spoofing' for a in spoof_payload['alerts'])
+
+	varied_human = tmp_path / 'varied.md'
+	varied_human.write_text(
+		'Timeouts happen.\n\n'
+		'When Chromium hangs on a stalled third-party script, the session waits thirty seconds, '
+		'logs the offending frame ID and last WebSocket message, and closes the tab so the rest '
+		'of the batch can finish.\n\n'
+		'Most runs recover on the first retry. If the second attempt also stalls, the runner '
+		'aborts the job and saves a trace archive to disk.\n',
+		encoding='utf-8',
+	)
+	varied_res = subprocess.run(
+		[sys.executable, str(rhythm_script), str(varied_human), '--json', '--strict'],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=15,
+	)
+	assert varied_res.returncode == 0, varied_res.stdout
+	varied_payload = json.loads(varied_res.stdout)
+	assert varied_payload['alerts'] == []

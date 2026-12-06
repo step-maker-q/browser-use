@@ -69,7 +69,7 @@ uvx browser-use[cli] --mcp
 - Prefer `from uuid_extensions import uuid7str` +  `id: str = Field(default_factory=uuid7str)` for all new id fields
 - Run tests using `uv run pytest -vxs tests/ci`
 - Run the type checker using `uv run pyright`
-- Prose & docs style: follow `skills/avoid-ai-writing/SKILL.md` to avoid LLM writing tells, and check Markdown/prose changes with `./bin/vale <path>` (enforces `styles/AISigns/` via `.vale.ini`)
+- Prose & docs style: follow `skills/avoid-ai-writing/SKILL.md` (plus companion skills `humanizer`, `stop-slop`, `unslop`, `sepia`, and `voice-builder`) to avoid LLM lexical, structural, and flat-rhythm tells; check prose changes with `./bin/vale <path>` and `python3 skills/avoid-ai-writing/scripts/rhythm_audit.py <path>`
 
 ## CDP-Use
 
