@@ -4,4 +4,4 @@ link: https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing#Section_summar
 level: warning
 scope: sentence
 raw:
-  - '(?i)^(?:in summary|in conclusion)\b|(?i)\b(?:despite these challenges|faces several challenges|challenges and legacy|challenges and future outlook|future outlook)\b'
+  - '(?i)^(?:in summary|in conclusion|overall,\s+these\s+studies\s+show\s+that)\b|(?i)\b(?:despite these challenges|faces several challenges|challenges and legacy|challenges and future outlook|future outlook|are still major problems|more (?:work|studies|research)\b[^.!?]{0,90}\b(?:is|are) needed)\b'

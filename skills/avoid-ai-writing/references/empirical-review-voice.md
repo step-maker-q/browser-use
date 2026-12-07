@@ -27,6 +27,20 @@ messages, or casual chat replies.
   `"Most of the papers relate to..."`, `"Root, bamboo shoot and citrus pickles had fewer papers"`),
   paired with plain `There are` gap statements (`"There are some single-product studies which list ... but there are not many that compare..."`)
   and direct `we` / `our` when stating authorial recommendations.
+- **Name the researchers or use direct `we` instead of unnamed evaluative
+  passives (`Impersonal Tone` trigger):** Sentence-level detector breakdowns
+  specifically penalize unnamed passives and abstract wrap-ups that hide who
+  performed or recommends the work:
+<!-- vale off -->
+
+  - **Avoid (flagged yellow):** `"Overall, these studies show that ... is not enough ... and that ... are still major problems for industrial production."`, `"were determined using ... analysis"`, `"More work/research that ... is needed."`, and `", namely A, B and C"`.
+
+<!-- vale on -->
+  - **Use instead (scored green):** Name the author + year with active past
+    verbs (`"Tang et al. (2024) isolated four strains..."`, `"Wang et al. (2025) added..."`),
+    direct quantitative proportions in parentheses (`"In the regional brines, Lactobacillus (up to 73.7% to 77.6% of the species) and Pediococcus (16.2%) made up most of the bacteria."`),
+    `There are ... which list ... but there are not many that compare...`, and
+    active `We recommend...` when proposing next steps.
 - **Surgical word-only editing on user or humanized drafts:** When revising text
   that the user drafted or passed through a paraphraser, fix **only** factual or
   method mismatches, typos, broken slashes, and nomenclature errors. Never

@@ -241,6 +241,14 @@ PARTICIPLE_CLAUSE_RE = re.compile(r'[,;]\s+[A-Za-z]{4,}ing\b')
 ABBREV_RE = re.compile(r'\b(?:e\.g|i\.e|et al|Fig|Figs|Eq|Eqs|Dr|Mr|Ms|Prof|vs|cf|No|Vol|pp)\.', re.IGNORECASE)
 BE_HAVE_VERBS = frozenset({'is', 'are', 'was', 'were', 'be', 'been', 'being', 'has', 'have', 'had'})
 LLM_PIVOT_WORDS = frozenset({'across', 'alongside', 'however', 'markedly', 'sharply', 'together', 'unless', 'whereas', 'yet'})
+IMPERSONAL_CLICHE_RE = re.compile(
+	r'(?i)\b(?:'
+	r'overall,\s+these\s+studies\s+show\s+that'
+	r'|are\s+still\s+major\s+problems'
+	r'|were\s+determined\s+using\b'
+	r'|more\s+(?:work|studies|research)\b[^.!?]{0,90}\b(?:is|are)\s+needed\b'
+	r')|,\s+namely\s+'
+)
 
 
 def _strip_non_prose(raw_text: str) -> str:
@@ -490,6 +498,20 @@ def audit_text(raw_text: str, label: str = '<stdin>') -> dict[str, Any]:
 					f'LLM framing/contrast pivots (across/whereas/yet/alongside/sharply/unless) run '
 					f'{pivot_per_100w:.2f} per 100 words ({pivot_count} hits). Replace stacked contrast pivots '
 					'with plain clauses (and, but, with, via).'
+				),
+			}
+		)
+
+	impersonal_hits = [m.group(0).strip() for m in IMPERSONAL_CLICHE_RE.finditer(prose_text)]
+	if impersonal_hits:
+		alerts.append(
+			{
+				'level': 'warning',
+				'code': 'impersonal_ai_cliche',
+				'message': (
+					f'Found {len(impersonal_hits)} impersonal AI summary/passive pattern(s) '
+					f'({", ".join(impersonal_hits[:4])}). Name the researchers or use active "We recommend..." '
+					'and end-placed parentheticals instead.'
 				),
 			}
 		)
