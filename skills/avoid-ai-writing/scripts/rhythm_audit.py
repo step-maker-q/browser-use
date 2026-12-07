@@ -239,6 +239,8 @@ WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
 NOMINAL_RE = re.compile(r'\b[A-Za-z]{4,}(?:tion|sion|[m]ent|ance|ence|ity|ness)s?\b', re.IGNORECASE)
 PARTICIPLE_CLAUSE_RE = re.compile(r'[,;]\s+[A-Za-z]{4,}ing\b')
 ABBREV_RE = re.compile(r'\b(?:e\.g|i\.e|et al|Fig|Figs|Eq|Eqs|Dr|Mr|Ms|Prof|vs|cf|No|Vol|pp)\.', re.IGNORECASE)
+BE_HAVE_VERBS = frozenset({'is', 'are', 'was', 'were', 'be', 'been', 'being', 'has', 'have', 'had'})
+LLM_PIVOT_WORDS = frozenset({'across', 'alongside', 'however', 'markedly', 'sharply', 'together', 'unless', 'whereas', 'yet'})
 
 
 def _strip_non_prose(raw_text: str) -> str:
@@ -357,6 +359,10 @@ def audit_text(raw_text: str, label: str = '<stdin>') -> dict[str, Any]:
 
 	content_words = sum(1 for w in all_prose_words if w not in FUNCTION_WORDS and len(w) > 2)
 	lexical_density = content_words / total_prose_words if total_prose_words else 0.0
+	the_ratio = (sum(1 for w in all_prose_words if w == 'the') / total_prose_words) if total_prose_words else 0.0
+	be_have_ratio = (sum(1 for w in all_prose_words if w in BE_HAVE_VERBS) / total_prose_words) if total_prose_words else 0.0
+	pivot_count = sum(1 for w in all_prose_words if w in LLM_PIVOT_WORDS)
+	pivot_per_100w = (100.0 * pivot_count / total_prose_words) if total_prose_words else 0.0
 	nominal_count = len(NOMINAL_RE.findall(prose_text))
 	nominal_per_100w = (100.0 * nominal_count / total_prose_words) if total_prose_words else 0.0
 	participle_count = sum(len(PARTICIPLE_CLAUSE_RE.findall(s)) for s in sentences)
@@ -462,6 +468,32 @@ def audit_text(raw_text: str, label: str = '<stdin>') -> dict[str, Any]:
 			}
 		)
 
+	if total_prose_words >= 80 and the_ratio < 0.018 and lexical_density > 0.68:
+		alerts.append(
+			{
+				'level': 'warning',
+				'code': 'article_stripped_compression',
+				'message': (
+					f"Definite article 'the' is only {the_ratio * 100:.2f}% with lexical density {lexical_density:.2f} "
+					'(human academic prose averages 3.5%-7.5%). Unpack bare-plural noun stacks using normal articles '
+					'and plain is/are/were/had clauses.'
+				),
+			}
+		)
+
+	if total_prose_words >= 80 and pivot_per_100w > 3.0:
+		alerts.append(
+			{
+				'level': 'warning',
+				'code': 'llm_pivot_clustering',
+				'message': (
+					f'LLM framing/contrast pivots (across/whereas/yet/alongside/sharply/unless) run '
+					f'{pivot_per_100w:.2f} per 100 words ({pivot_count} hits). Replace stacked contrast pivots '
+					'with plain clauses (and, but, with, via).'
+				),
+			}
+		)
+
 	if len(bold_label_bullets) >= 4 and len(bold_label_bullets) / max(1, len(non_empty_lines)) > 0.20:
 		alerts.append(
 			{
@@ -513,6 +545,9 @@ def audit_text(raw_text: str, label: str = '<stdin>') -> dict[str, Any]:
 			'top_opener': top_opener,
 			'top_opener_ratio': round(top_opener_ratio, 3),
 			'lexical_density': round(lexical_density, 3),
+			'definite_article_ratio': round(the_ratio, 4),
+			'be_have_ratio': round(be_have_ratio, 4),
+			'llm_pivots_per_100w': round(pivot_per_100w, 2),
 			'nominalizations_per_100w': round(nominal_per_100w, 2),
 			'participle_clauses_per_100s': round(participle_per_100s, 2),
 			'bold_label_bullets': len(bold_label_bullets),

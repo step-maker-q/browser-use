@@ -476,3 +476,52 @@ def test_rhythm_audit_flags_monotony_listicles_and_homoglyphs(tmp_path: Path):
 	assert varied_res.returncode == 0, varied_res.stdout
 	varied_payload = json.loads(varied_res.stdout)
 	assert varied_payload['alerts'] == []
+
+	compressed_ai = tmp_path / 'compressed_ai.md'
+	compressed_ai.write_text(
+		'Traditional vegetable brines rely on spontaneous fermentation to convert fresh brassicas, chilies and '
+		'radishes into shelf-stable foods, yet aroma chemistry varies sharply across raw materials and salting '
+		'methods. While single-product studies cataloged volatile compounds across regional pickles, few syntheses '
+		'compare volatile precursors, odor-active markers and bacterial starters across product types. Across '
+		'recent papers, volatile profiles extracted alongside solid-phase fibers reveal terpene shifts, whereas '
+		'root pickles receive fewer studies. Raw plant precursors fix primary odor classes. Across industrial '
+		'ponds, however, lactic starters dominate fermentation communities unless high salt levels stall growth.\n',
+		encoding='utf-8',
+	)
+	comp_res = subprocess.run(
+		[sys.executable, str(rhythm_script), str(compressed_ai), '--json', '--strict'],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=15,
+	)
+	assert comp_res.returncode == 1
+	comp_codes = {a['code'] for a in json.loads(comp_res.stdout)['alerts']}
+	assert 'article_stripped_compression' in comp_codes
+	assert 'llm_pivot_clustering' in comp_codes
+
+	working_specimen = tmp_path / 'working_specimen.md'
+	working_specimen.write_text(
+		'In traditional Chinese pickled vegetable products, fresh brassicas, chili, radish, shoot and citrus can '
+		'be converted into a shelf-stable product via either spontaneous or back-slopping fermentation. The aroma '
+		'chemistry is quite different depending upon the raw material and the type of brine used. There are some '
+		'single-product studies which list the volatiles found in the various regions but there are not many that '
+		'compare the volatile precursors, odourants and bacterial starter for each of the products. In this paper, '
+		'38 papers from 2009 - 2025 on pickled vegetables in China (and other fermented foods) are reviewed to '
+		'look at what methodologies were used, the odourants and the bacteria (genera). Volatile profiles were '
+		'generally obtained via HS-SPME or SDE and then analysed using GC-MS, GC-O, HS-GC-IMS and e-nose, with '
+		'V3-V4 16S rRNA, HPLC, PCA and O2PLS used for bacteria and non-volatiles. Most of the papers relate to '
+		'cruciferous vegetables (Brassica juncea and Brassica napus), chili (Capsicum frutescens) and paocai, '
+		'suancai and yancai (regional multi-vegetable brines). Root, bamboo shoot and citrus pickles had fewer '
+		'papers. The raw plant determines the major odour class.\n',
+		encoding='utf-8',
+	)
+	spec_res = subprocess.run(
+		[sys.executable, str(rhythm_script), str(working_specimen), '--json', '--strict'],
+		cwd=ROOT,
+		capture_output=True,
+		text=True,
+		timeout=15,
+	)
+	assert spec_res.returncode == 0, spec_res.stdout
+	assert json.loads(spec_res.stdout)['alerts'] == []
