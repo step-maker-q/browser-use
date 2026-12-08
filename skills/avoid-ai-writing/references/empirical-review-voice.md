@@ -27,20 +27,6 @@ messages, or casual chat replies.
   `"Most of the papers relate to..."`, `"Root, bamboo shoot and citrus pickles had fewer papers"`),
   paired with plain `There are` gap statements (`"There are some single-product studies which list ... but there are not many that compare..."`)
   and direct `we` / `our` when stating authorial recommendations.
-- **Generous definite `'the'` and unpacked `of`/`about` phrases:** Put `'the'`
-  in front of plural/mass domain subjects (`"the direct starter trials"`,
-  `"The pure starter additions"`, `"In the pickled chili"`, `"in the brine samples"`)
-  and unpack noun stacks with `of` or `about` (`"papers from 2019-2025 about the microbiota of Chinese pickles"`,
-  `"in the jars of aged radish"`, `"the addition of Lactobacillus plantarum"`,
-  `"were less represented in the number of papers"`).
-- **Natural word & root repetition within the same sentence:** Allow words like
-  `samples ... samples`, `Surface ... on the surface`, `studies ... is studied`,
-  and `paper ... papers` to repeat naturally without synonym-swapping.
-- **Mixed present/past literature-reporting tenses & standard study passives:**
-  Alternate general present (`are prevalent`, `is studied`, `make it more evident`,
-  `influence`) with study past (`were identified`, `was observed`, `were less represented`,
-  `were used to study`, `decreased`), and use compact telegraphic parenthetical
-  tags (`(genera)`, `(6% salt)`, `(major odourant)`).
 - **Surgical word-only editing on user or humanized drafts:** When revising text
   that the user drafted or passed through a paraphraser, fix **only** factual or
   method mismatches, typos, broken slashes, and nomenclature errors. Never
@@ -156,26 +142,7 @@ messages, or casual chat replies.
 > multi-vegetable brines). Root, bamboo shoot and citrus pickles had fewer
 > papers. The raw plant determines the major odour class.
 
-### Specimen B — Food-science microbiota & starter paragraph (verified `0% AI` after surgical cleanup)
-
-> As seen in the 16S rRNA papers from 2019-2025 about the microbiota of Chinese
-> pickles, Lactobacillus and Pediococcus bacteria (genera) are prevalent in the
-> brine samples, accounting for 89.9% of the reads in regional cabbage and
-> radish samples. Surface yeasts such as Pichia and Candida were identified in
-> the jars of aged radish (6% salt) where a film was observed on the surface and
-> the brine pH increased. In most of the sequencing studies, the statistical
-> relationship between the bacteria and the acids, esters and phenols is studied
-> using O2PLS and PCA for the correlation plots. However, the direct starter
-> trials were less represented in the number of papers. The pure starter
-> additions make it more evident which strain produces specific products. Four
-> strains of Levilactobacillus spicheri from Guangdong sour bamboo shoot were
-> used to study the production of lactic acid, acetic acid and 25.67-143.87
-> mg/kg of p-cresol (major odourant). In the pickled chili (Paojiao, 6% salt),
-> the addition of Lactobacillus plantarum BNCC194165 decreased the nitrite peak
-> and shortened the 24-day fermentation process. Salt content and post-pickling
-> heat treatment influence residual contents in vegetables.
-
-### Specimen C — Pre-ChatGPT conservation scoping review (OCR typos normalized; syntax preserved)
+### Specimen B — Pre-ChatGPT conservation scoping review (OCR typos normalized; syntax preserved)
 
 > Asia is home to five of the 13 species of otters found around the world. While
 > studies on the otter have been increased considerably over the years, the focus

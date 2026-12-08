@@ -240,7 +240,7 @@ NOMINAL_RE = re.compile(r'\b[A-Za-z]{4,}(?:tion|sion|[m]ent|ance|ence|ity|ness)s
 PARTICIPLE_CLAUSE_RE = re.compile(r'[,;]\s+[A-Za-z]{4,}ing\b')
 ABBREV_RE = re.compile(r'\b(?:e\.g|i\.e|et al|Fig|Figs|Eq|Eqs|Dr|Mr|Ms|Prof|vs|cf|No|Vol|pp)\.', re.IGNORECASE)
 BE_HAVE_VERBS = frozenset({'is', 'are', 'was', 'were', 'be', 'been', 'being', 'has', 'have', 'had'})
-LLM_PIVOT_WORDS = frozenset({'across', 'alongside', 'markedly', 'sharply', 'together', 'unless', 'whereas', 'yet'})
+LLM_PIVOT_WORDS = frozenset({'across', 'alongside', 'however', 'markedly', 'sharply', 'together', 'unless', 'whereas', 'yet'})
 
 
 def _strip_non_prose(raw_text: str) -> str:
